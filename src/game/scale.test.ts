@@ -3,7 +3,7 @@ import { ATOM_WEIGHT } from '../chem/atoms';
 import { pairOf, singleOf } from '../chem/species';
 import { CAP, N_FLASKS } from './config';
 import { Flask } from './flask';
-import { GLASS_ERROR, GLASS_GRAMS, SCALE_MAX, Scale, flaskGrams, glassGrams } from './scale';
+import { GLASS_ERROR, GLASS_GRAMS, SCALE_MAX, SCALE_UNIT, Scale, flaskGrams, glassGrams } from './scale';
 
 const flask = (i: number, atoms = 0) => {
   const f = new Flask(CAP);
@@ -33,18 +33,26 @@ describe('flask weights', () => {
 });
 
 describe('Scale', () => {
-  it('reads whole grams of everything on it', () => {
+  /** What the scale reads for `g` grams, in whole units of its own. */
+  const reads = (g: number) => Math.round(g * SCALE_UNIT);
+
+  it('reads in a unit of its own, not grams, so a full flask of anything reads no round number', () => {
+    expect(SCALE_UNIT).toBeGreaterThan(0);
+    for (const w of Object.values(ATOM_WEIGHT)) expect(reads(1000 * w) % 10, `${w}`).not.toBe(0);
+  });
+
+  it('reads whole units of everything on it', () => {
     const sc = new Scale();
     expect(sc.reading()).toBe(0);
     const a = flask(0, CAP / 4);
     sc.put(a, -40);
     sc.put(flask(1), 40);
     const fluid = 250 * ATOM_WEIGHT.R;
-    expect(sc.reading()).toBe(Math.round(glassGrams(0) + fluid + glassGrams(1)));
+    expect(sc.reading()).toBe(reads(glassGrams(0) + fluid + glassGrams(1)));
     sc.put(a, 10); // moving a flask along the platform doesn't weigh it twice
-    expect(sc.reading()).toBe(Math.round(glassGrams(0) + fluid + glassGrams(1)));
+    expect(sc.reading()).toBe(reads(glassGrams(0) + fluid + glassGrams(1)));
     sc.remove(a);
-    expect(sc.reading()).toBe(Math.round(glassGrams(1)));
+    expect(sc.reading()).toBe(reads(glassGrams(1)));
   });
 
   it('tares to weigh just the fluid', () => {
@@ -54,9 +62,9 @@ describe('Scale', () => {
     sc.zero();
     expect(sc.reading()).toBe(0);
     f.setMolecules(singleOf('R'), CAP * 0.123);
-    expect(sc.reading()).toBe(123 * ATOM_WEIGHT.R);
+    expect(sc.reading()).toBe(reads(glassGrams(5) + 123 * ATOM_WEIGHT.R) - reads(glassGrams(5)));
     sc.remove(f);
-    expect(sc.reading()).toBe(-Math.round(glassGrams(5)));
+    expect(sc.reading()).toBe(-reads(glassGrams(5)));
   });
 
   it('reads OVER past its capacity, and will not tare there', () => {

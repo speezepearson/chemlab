@@ -11,8 +11,13 @@ export const GRAMS_PER_WEIGHT = 1000 / CAP;
 /** Nominal weight of an empty flask; each one is off by up to ±GLASS_ERROR. */
 export const GLASS_GRAMS = 100;
 export const GLASS_ERROR = 6;
-/** The heaviest load a scale can read: more than two full flasks of the heaviest molecule. */
+/** The heaviest load a scale can read, in grams: more than two full flasks of the heaviest molecule. */
 export const SCALE_MAX = 30000;
+/**
+ * How many of the scale's own units a gram is: it doesn't read in grams, so that what a full flask reads isn't a round
+ * number. Drawn once from an exponential distribution of mean 1, and fixed.
+ */
+export const SCALE_UNIT = 0.32824659;
 
 /**
  * The empty weight of the flask in shelf slot i. Deterministic, so the same
@@ -53,7 +58,7 @@ export const SCALE_SHAPE = {
 };
 
 /**
- * A bench scale with gram resolution. Flasks stand anywhere on its platform, as on a counter, their bases wholly on it
+ * A bench scale, reading in whole units of its own (see SCALE_UNIT). Flasks stand anywhere on its platform, as on a counter, their bases wholly on it
  * (see platformSpot in bodies.ts).
  */
 export class Scale {
@@ -62,7 +67,7 @@ export class Scale {
    * along it and `dz` across it, toward its front.
    */
   readonly load: { f: Flask; dx: number; dz: number }[] = [];
-  /** Subtracted from the reading, in whole grams. */
+  /** Subtracted from the reading, in whole units of its own (see SCALE_UNIT). */
   tare = 0;
   /** The player's note, written above it; empty for none. */
   note = '';
@@ -79,16 +84,16 @@ export class Scale {
     return g;
   }
 
-  /** What the display shows: whole grams less the tare, or null when overloaded. */
+  /** What the display shows: whole units of its own (see SCALE_UNIT) less the tare, or null when overloaded. */
   reading(): number | null {
     const g = this.gross();
-    return g > SCALE_MAX ? null : Math.round(g) - this.tare;
+    return g > SCALE_MAX ? null : Math.round(g * SCALE_UNIT) - this.tare;
   }
 
   /** Make the current load read zero. Does nothing while overloaded, like a real scale. */
   zero(): void {
     const g = this.gross();
-    if (g <= SCALE_MAX) this.tare = Math.round(g);
+    if (g <= SCALE_MAX) this.tare = Math.round(g * SCALE_UNIT);
   }
 
   /** Stand a flask on the platform, dx along it and dz across it from its center, in local units. */

@@ -113,7 +113,12 @@ export interface SavedTool extends SavedDepth {
 export interface SavedScale extends SavedDepth {
   fx: number;
   fy: number;
+  /**
+   * Subtracted from what it reads: in whole units of its own (see SCALE_UNIT) if `units` is set; or else, from before
+   * it read in units of its own, in grams (it's 0 either way while it's untared).
+   */
   tare: number;
+  units?: true;
   /**
    * Flasks standing on it, by index into `flasks`, and where on its platform: `dx` along it and `dz` across it, from
    * its middle (a save from when a flask stood in one of two places along it has no `dz`: it stood across its middle).

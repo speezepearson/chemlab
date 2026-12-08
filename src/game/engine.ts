@@ -26,7 +26,7 @@ import { CRYOSTABILIZER, FIRST_SUPPLY, SUPPLIES, litresOf, type Supply } from '.
 import { shatter, smash } from './shatter';
 import { WHEELS, wheelMove, wheelPick, type WheelAim } from './wheel';
 import { loadChem, loadVessel, saveChem, saveVessel, type SaveState } from './save';
-import { Scale, glassGrams } from './scale';
+import { SCALE_UNIT, Scale, glassGrams } from './scale';
 import { sleep, type Sleeper, type SleepStats, type Woke } from './sleep';
 import { BURN, ENDURANCE, FAR, GRIP, HEAT, HOT, TOSS, WARM, WRECK, drain, felt, holdHeat, ouches, sniffHeat, toss } from './heat';
 import { misjudge } from './sense';
@@ -958,7 +958,7 @@ export class GameEngine {
         ...(t.bed.length ? { bed: t.bed.map(saveVessel) } : {}),
       })),
       scales: this.scales.map((sc) => ({
-        ...this.frac(sc.pose), ...depth(sc.pose), tare: sc.tare,
+        ...this.frac(sc.pose), ...depth(sc.pose), tare: sc.tare, ...(sc.tare ? { units: true as const } : {}),
         load: sc.load.map(({ f, dx, dz }) => ({ f: this.flasks.indexOf(f), dx, dz })).filter((l) => l.f >= 0),
         ...(sc.note ? { note: sc.note } : {}),
       })),
@@ -1068,7 +1068,8 @@ export class GameEngine {
     this.oldStation(s);
     this.scales = s.scales.map((ss) => {
       const sc = new Scale(pose(fromFrac({ x: ss.fx, y: ss.fy }), ss));
-      sc.tare = ss.tare ?? 0;
+      // (a tare from when it read grams is worked out afresh in its own units)
+      sc.tare = ss.units ? ss.tare ?? 0 : Math.round((ss.tare ?? 0) * SCALE_UNIT);
       if (typeof ss.note === 'string') sc.note = ss.note;
       for (const { f, dx, dz } of ss.load ?? []) if (this.flasks[f]) sc.put(this.flasks[f], dx, Number.isFinite(dz) ? dz! : 0);
       return sc;

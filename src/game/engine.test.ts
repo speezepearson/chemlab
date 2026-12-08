@@ -13,7 +13,7 @@ import { ENDURANCE, HEAT, HOLD_FAR, HOLD_OUCH, SNIFF_FAR, SNIFF_OUCH, WRECK, ouc
 import { NOTHINGS } from './smell';
 import type { GameEngine } from './engine';
 import { Vessel, volume, type Flask } from './flask';
-import type { Scale } from './scale';
+import { SCALE_UNIT, type Scale } from './scale';
 import { FLASK_H } from './flaskShape';
 import { DEFAULT_PRESET, LAMP_POSE, type Preset } from './presets';
 import { FAUCETS, faucetRate, faucetTarget, faucetValveAt } from './faucets';
@@ -1347,6 +1347,24 @@ describe('E', () => {
     key(l, 'KeyE', false);
     expect(under.N).toBe(0);
     expect(f.N).toBe(had);
+  });
+});
+
+describe('a scale’s tare', () => {
+  it('is saved in the scale’s own units, and one from when it read grams is worked out afresh in them', () => {
+    const l = lab();
+    const I = l.in as unknown as { scales: Scale[] };
+    const s = bare();
+    s.scales = [{ fx: 2.23, fy: 0.9096774193548387, z: 360, yaw: -Math.PI / 2, tare: 0, load: [] }];
+    l.e.restore(s, DEFAULT_PRESET);
+    I.scales[0].tare = 57;
+    const saved = JSON.parse(JSON.stringify(l.e.snapshot())) as SaveState;
+    l.e.restore(saved, DEFAULT_PRESET);
+    expect(I.scales[0].tare).toBe(57);
+    // (a save from before had its tare in grams)
+    s.scales[0].tare = 1000;
+    l.e.restore(s, DEFAULT_PRESET);
+    expect(I.scales[0].tare).toBe(Math.round(1000 * SCALE_UNIT));
   });
 });
 
