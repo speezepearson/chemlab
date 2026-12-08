@@ -1260,6 +1260,55 @@ describe('the sleeper culture, which is gone', () => {
   });
 });
 
+describe('the swell bulbs, which are gone', () => {
+  /**
+   * A lab's save with swell bulbs in it, on the front counter: fluid in both bulbs and a drop hanging under one, its
+   * dial turned up, a stopcock fitted on each spout, and a hose out of each.
+   */
+  function withBulbs(l: { e: GameEngine; in: Inside }): SaveState {
+    const s = JSON.parse(JSON.stringify(l.e.snapshot())) as SaveState;
+    const spectro = s.tools.find((t) => t.kind === 'spectroscope')!;
+    const bulbs = {
+      ...spectro, kind: 'dilatometer', id: 901, fx: 0.45, fy: 0.3, z: 750, valves: [0.6],
+      tanks: [{ n: { R: 2e6 }, Q: 2e6 }, { n: { G: 3e6 }, Q: 3e6 }], drops: [{ n: { R: 4 }, Q: 4 }, { n: {}, Q: 0 }],
+      cocks: [{ valve: 0.5 }, { valve: 0 }], note: 'swelling',
+    };
+    const pipette = { ...spectro, kind: 'pipette', id: 902, fx: 0.55, fy: 0.3, z: 750, valves: [0], tanks: [{ n: { G: 5e7 }, Q: 15e7 }], drops: [{ n: {}, Q: 0 }] };
+    s.tools.unshift(bulbs as unknown as SaveState['tools'][number], pipette as SaveState['tools'][number]);
+    for (const spout of [0, 1]) s.hoses.push({ outlet: { x: 0.25 + 0.1 * spout, y: 0.6, z: 750, yaw: 0, reach: 50 }, on: { tool: 901, spout } });
+    return s;
+  }
+  const kinds = (l: Inside) => l.tools.map((t) => t.kind as string);
+
+  it('are no kind of tool, and the cabinet and the wheels have none', () => {
+    const l = lab();
+    expect(kinds(l.in)).not.toContain('dilatometer');
+    expect(Object.keys(SHAPES)).not.toContain('dilatometer');
+    expect(Object.keys(STOCK)).not.toContain('dilatometer');
+    expect(WHEELS.flat() as string[]).not.toContain('dilatometer');
+  });
+
+  it('are lost from an older save as they load, without error, with the hoses out of their spouts; the rest loads as it was', () => {
+    const l = lab();
+    const before = l.in.tools.map((t) => [t.kind, t.id]);
+    const hoses = () => (l.in as unknown as { hoses: unknown[] }).hoses.length;
+    const had = hoses();
+    const s = withBulbs(l);
+    expect(() => l.e.restore(s, DEFAULT_PRESET)).not.toThrow();
+    expect(kinds(l.in)).not.toContain('dilatometer');
+    expect(l.in.tools.map((t) => [t.kind, t.id])).toEqual([['pipette', 902], ...before]);
+    expect(l.in.tools.find((t) => t.kind === 'pipette')!.tanks[0].N).toBe(5e7);
+    expect(hoses()).toBe(had);
+    expect(() => {
+      for (let i = 0; i < 40; i++) l.in.simulate(0.05);
+    }).not.toThrow();
+    // saved again, there's no trace of them
+    const again = JSON.stringify(l.e.snapshot());
+    expect(again).not.toContain('dilatometer');
+    expect(again).not.toContain('swelling');
+  });
+});
+
 /** Stand at (x, z) with eyes on (tx, ty, tz), carrying along what's held. */
 function look(l: { e: GameEngine; in: Inside }, x: number, z: number, tx: number, ty: number, tz: number): void {
   const [dx, dy, dz] = [tx - x, ty - 620, tz - z];
@@ -3042,10 +3091,10 @@ describe('stopcocks', () => {
   /** Aim at the stopcock on spout j of t. */
   const atCock = (l: Lab, t: Tool, j = 0) => (l.in.target = { kind: 'tool', t, part: 'cock', k: j, point: spoutTip(t, j) });
 
-  it('come fitted, shut, on the dispenser, the pipette, the big tank and the swell bulbs; every other spout comes bare, and fully open', () => {
+  it('come fitted, shut, on the dispenser, the pipette and the big tank; every other spout comes bare, and fully open', () => {
     for (const kind of Object.keys(SHAPES) as Tool['kind'][]) {
       const t = new Tool(kind, 0);
-      const fitted = ['dispenser', 'pipette', 'tank', 'dilatometer'].includes(kind);
+      const fitted = ['dispenser', 'pipette', 'tank'].includes(kind);
       expect(t.cocks.length, kind).toBe(t.shape.spouts.length);
       for (const c of t.cocks) expect(c, kind).toEqual(fitted ? { valve: 0 } : null);
       t.shape.spouts.forEach((_, j) => expect(t.open(j), kind).toBe(fitted ? 0 : 1));
@@ -3161,17 +3210,17 @@ describe('stopcocks', () => {
     saved.cocks = [null];
     l.e.restore(s, DEFAULT_PRESET);
     expect(l.in.tools.find((t) => t.id === pip.id)!.cocks).toEqual([null]);
-    // from before stopcocks: a separator's one valve on both its spouts, swell bulbs' each on its own, their dial kept
+    // from before stopcocks: a separator's one valve on both its spouts, an exchanger's each on its own
     const old = (kind: Tool['kind'], id: number, valves: number[]) =>
       ({ kind, id, fx: 0.5, fy: 0.3, z: 750, valves, tanks: [], drops: [] }) as SaveState['tools'][number];
-    s.tools.push(old('separator', 950, [0.3]), old('dilatometer', 951, [0.2, 0.7, 0.4]), old('splitter', 952, [0.8]), old('meter', 953, []));
+    s.tools.push(old('separator', 950, [0.3]), old('exchanger', 951, [0.2, 0.7]), old('splitter', 952, [0.8]), old('meter', 953, []));
     for (const t of s.tools) if (t.id === pip.id) Object.assign(t, { valves: [0.3], cocks: undefined });
     l.e.restore(s, DEFAULT_PRESET);
     const by = (id: number) => l.in.tools.find((t) => t.id === id)!;
     expect(by(950).cocks).toEqual([{ valve: 0.3 }, { valve: 0.3 }]);
     expect(by(950).valves).toEqual([]);
     expect(by(951).cocks).toEqual([{ valve: 0.2 }, { valve: 0.7 }]);
-    expect(by(951).valves).toEqual([0.4]);
+    expect(by(951).valves).toEqual([]);
     expect(by(952).cocks).toEqual([null, null]);
     expect(by(952).valves).toEqual([0.8]);
     expect(by(953).cocks).toEqual([null]);

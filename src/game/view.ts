@@ -31,7 +31,7 @@ import { WHEEL } from './wheel';
 import { WRECK } from './heat';
 import {
   LAMP, SCREEN, TANK_SECTION, ringShare, atomSector, BOND_ENDS, SECTOR_ATOMS, INSTRUMENT, SPECTROSCOPE, spectroscopeAt, spectroscopeTop, spectroscopeUnit, spectroscopeY, HEATER, HEATER_BOX, HEATER_CELLS, HEATER_TUBE, HELIX, METER_BODY, METER_DIGITS,
-  DIVERTER_HOLD, FUNNEL_TIP, INLINE_TOOLS, SORTER_CHUTE, STATION, STATION_FUNNEL, SUMP_TIP, gaugeSegments, needleAt, changeoverAt, BULB, STRIP, stripInk, COLUMN, columnInk, wetness, TEST_PAPER, paperTriangles, sectorInset, BOND_PAPER, bondDots, isBlotter, TANK_H, THERMOMETER, THERMOMETERS, THERMOMETER_ROD, isThermometer, thermometerAt, type ThermometerKind, chuteY, levelIn, meterText, tankPieces, tankX,
+  DIVERTER_HOLD, FUNNEL_TIP, INLINE_TOOLS, SORTER_CHUTE, STATION, STATION_FUNNEL, SUMP_TIP, gaugeSegments, needleAt, changeoverAt, STRIP, stripInk, COLUMN, columnInk, wetness, TEST_PAPER, paperTriangles, sectorInset, BOND_PAPER, bondDots, isBlotter, TANK_H, THERMOMETER, THERMOMETERS, THERMOMETER_ROD, isThermometer, thermometerAt, type ThermometerKind, chuteY, levelIn, meterText, tankPieces, tankX,
   type Cock, type Hose, type Piece, Tool,
 } from './tools';
 import { CABINET, CABINET_BUILD, STOCK, type Stock, type Stocked } from './cabinet';
@@ -360,7 +360,7 @@ const edgeMat = new THREE.LineBasicMaterial({ color: 0xbfd4da, transparent: true
 const pipeMat = metal(new THREE.MeshStandardMaterial({ color: 0xa4adac, metalness: 0.9, roughness: 0.28 }));
 const darkMat = metal(new THREE.MeshStandardMaterial({ color: 0x30373a, metalness: 0.6, roughness: 0.42 }));
 /**
- * Graduations printed on glass (the pipette's and the swell bulbs' necks'): ink with no thickness, lying MARK_LIFT
+ * Graduations printed on glass (the pipette's): ink with no thickness, lying MARK_LIFT
  * off the glass's surface and following it, seen from both sides, as through the glass from behind.
  */
 const markMat = new THREE.MeshStandardMaterial({ color: 0x30373a, metalness: 0.2, roughness: 0.6, side: THREE.DoubleSide });
@@ -2048,8 +2048,6 @@ class ToolView {
   private filmMats: THREE.MeshBasicMaterial[] = [];
   private cells: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
   private wire?: THREE.MeshStandardMaterial;
-  /** The floats in the swell bulbs' necks, and how high each rides, in the tool's own frame, for what its tank holds. */
-  private floats: { m: THREE.Mesh; at: (v: Vessel) => number }[] = [];
   /**
    * A thermometer's column of spirit, what's drawn of it only while it's whole (its rod below where it snaps, its bulb
    * and its column), and the jagged end it's left with once it's shattered (see buildThermometer).
@@ -2141,9 +2139,6 @@ class ToolView {
       const { body: b, inY } = INSTRUMENT;
       outlet(0, [[0, TH], [0, sh.spoutY - 4]]);
       if (t.kind !== 'meter') pipes(art, [[0, inY], [b.x0, inY]], 1.3);
-    } else if (sh.neck) {
-      // from under each bulb, out to its spout, under its inlet
-      sh.neck.bodies.forEach((bx, k) => outlet(k, [[bx, floor], [bx, floor + 4], [sh.spouts[k], floor + 4], [sh.spouts[k], sh.spoutY - 4]]));
     }
     else if (t.kind === 'strip') this.buildStrip();
     else if (t.kind === 'shadowlamp') this.buildLamp(pick);
@@ -2172,8 +2167,7 @@ class ToolView {
       const pieces = tankPieces(sh, k, d);
       const bottom = r.y1 + (sh.cup || sh.funnel ? 0 : (sh.sump?.h ?? 0));
       const level = (v: Vessel) => onTool(t, 0, bottom - levelIn(pieces, share(v))).y;
-      if (sh.neck) geoms = this.buildBulb(k, bottom, pieces, share);
-      else if (sh.cup) {
+      if (sh.cup) {
         openBox(art, r.x0, r.x1, r.y0, r.y1, d);
         glassFrom(art, frustum(cx, o.y, r.y0, 2 * sh.cup.w, 2 * sh.cup.w, w, d, true));
         geoms = [
@@ -2245,10 +2239,10 @@ class ToolView {
       art.add(s);
     }
     if (t.tanks.length > 1 && !sh.wall)
-      sh.tanks.forEach((tk, k) => {
+      sh.tanks.forEach((tk) => {
         const s = textSprite([tk.name], '#e6ece8');
         s.scale.multiplyScalar(0.9);
-        s.position.copy(v3(sh.neck ? sh.neck.bodies[k] : tankX(tk), 14, D.tank / 2 + 1));
+        s.position.copy(v3(tankX(tk), 14, D.tank / 2 + 1));
         art.add(s);
       });
     // a note about the whole tool, centered over it, above its tanks' labels
@@ -2263,7 +2257,6 @@ class ToolView {
       this.buildThread(TH);
     }
     if (t.kind === 'heater') this.buildHeater();
-    if (t.kind === 'dilatometer') this.buildBulbs();
 
     // its built-in valves: a handwheel on the pipe, facing the front, on a short hub out from the pipe; or a dial
     t.valves.forEach((_, k) => {
@@ -2598,96 +2591,6 @@ class ToolView {
     bed.receiveShadow = true;
     this.art.add(bed);
     this.screen = { canvas, ctx: canvas.getContext('2d')!, tex, key: '', ppu };
-  }
-
-  /**
-   * Tank k of a tool whose tanks have necks (see ToolShape.neck), a swell bulb: a closed glass bulb over its sump; its
-   * neck up from where it is on the bulb's top, open on top, with a little black float riding the fluid in it, so its
-   * level is plain whatever its color; and its inlet, a little funnel up and out from the neck's top, on a thin tube
-   * leaning down and in to it. With the first, the marks printed round all the necks' fronts, every fifth one longer.
-   * Returns the solids its fluid is drawn from.
-   */
-  private buildBulb(k: number, bottom: number, pieces: Piece[], share: (v: Vessel) => number): THREE.BufferGeometry[] {
-    const { art, t } = this;
-    const sh = t.shape;
-    const neck = sh.neck!;
-    const H = sh.tankH ?? TANK_H;
-    const [bx, nx, ix] = [neck.bodies[k], neck.necks[k], tankX(sh.tanks[k])];
-    const [rr, nr] = [neck.body / 2, neck.w / 2];
-    glassFrom(art, new THREE.CylinderGeometry(rr, rr, H, 48, 1, true).translate(bx, -H / 2, 0));
-    for (const y of [0, H]) art.add(new THREE.Mesh(new THREE.CircleGeometry(rr, 48).rotateX(Math.PI / 2).translate(bx, -y, 0), y ? floorGlassMat : glassMat));
-    glassFrom(art, new THREE.CylinderGeometry(nr, nr, neck.h, 20, 1, true).translate(nx, neck.h / 2, 0));
-    const geoms = [
-      new THREE.CylinderGeometry(rr - 0.5, rr - 0.5, H - 0.5, 48).translate(bx, -H / 2 - 0.25, 0),
-      new THREE.CylinderGeometry(nr - 0.4, nr - 0.4, neck.h, 16).translate(nx, neck.h / 2, 0),
-    ];
-    const sump = sh.sump;
-    if (sump) {
-      const sm = -(H + sump.h / 2);
-      glassFrom(art, new THREE.CylinderGeometry(sump.w / 2, SUMP_TIP / 2, sump.h, 24, 1, true).translate(bx, sm, 0));
-      geoms.push(new THREE.CylinderGeometry(sump.w / 2 - 0.5, SUMP_TIP / 2 - 0.3, sump.h - 0.3, 24).translate(bx, sm, 0));
-    }
-    // the inlet's funnel, and the tube from it leaning down and in to the neck's top
-    const { h: ih, y: iy } = neck.inlet;
-    const iw = sh.tanks[k].x1 - sh.tanks[k].x0;
-    glassFrom(art, frustum(ix, iy, iy + ih, iw, iw, 3, 3, true));
-    rod(art, glassMat, v3(ix, iy + ih), v3(nx, -neck.h), 1.6);
-    const float = new THREE.Mesh(new THREE.CylinderGeometry(nr - 0.7, nr - 0.7, 1.6, 16), leverMat);
-    float.position.x = nx;
-    art.add(float);
-    this.floats.push({ m: float, at: (v) => -Math.min(0, bottom - levelIn(pieces, share(v))) + 0.8 });
-    if (k === 0) {
-      // printed round the necks' glass: on each, an arc across its front half, the longer ones running 3 further
-      // round its outer side
-      const marks: THREE.BufferGeometry[] = [];
-      const R = nr + MARK_LIFT;
-      for (const n of neck.necks) {
-        const outer = Math.sign(n - (neck.necks[0] + neck.necks[neck.necks.length - 1]) / 2) || 1;
-        for (let i = 0; i <= BULB.marks; i++) {
-          const y = (i / BULB.marks) * neck.h;
-          const out = i % 5 === 0 ? 3 / nr : 0;
-          // angles from straight out the front, toward +x
-          const [a0, a1] = outer > 0 ? [-Math.PI / 2, Math.PI / 2 + out] : [-Math.PI / 2 - out, Math.PI / 2];
-          marks.push(new THREE.CylinderGeometry(R, R, 0.44, 24, 1, true, a0, a1 - a0).translate(n, y, 0));
-        }
-      }
-      art.add(new THREE.Mesh(mergeGeometries(marks), markMat));
-    }
-    return geoms;
-  }
-
-  /**
-   * The swell bulbs' heating: a box under the bulbs with the dial on its face, and one wire up from it wound three
-   * times round both bulbs together, from copper to white-hot as the dial turns up.
-   */
-  private buildBulbs(): void {
-    const { t } = this;
-    const sh = t.shape;
-    const neck = sh.neck!;
-    const dial = valveLocal(t, sh.dial!);
-    block(this.art, panelMat, dial.x - 14, dial.x + 14, dial.y - 14, dial.y + 14, -10, dialZ(t) - 3, 2.5);
-    this.wire = metal(new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.6 }));
-    // round both: along the front, round the right bulb's far side, along the back, round the left bulb's, and on
-    const R = neck.body / 2 + 1.3;
-    const a = Math.max(...neck.bodies);
-    const lap = 4 * a + 2 * Math.PI * R;
-    const at = (d: number): [number, number] => {
-      if (d < a) return [d, R];
-      if (d < a + Math.PI * R) return [a + R * Math.sin((d - a) / R), R * Math.cos((d - a) / R)];
-      if (d < 3 * a + Math.PI * R) return [a - (d - a - Math.PI * R), -R];
-      if (d < 3 * a + 2 * Math.PI * R) return [-a - R * Math.sin((d - 3 * a - Math.PI * R) / R), -R * Math.cos((d - 3 * a - Math.PI * R) / R)];
-      return [-a + (d - 3 * a - 2 * Math.PI * R), R];
-    };
-    const H = sh.tankH ?? TANK_H;
-    const [turns, n] = [3, 64];
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= turns * n; i++) {
-      const [x, z] = at(((i % n) / n) * lap);
-      pts.push(v3(x, 3 + (i / (turns * n)) * (H - 6), z));
-    }
-    // and down from its low end, at the front, into the top of the box
-    pts.push(v3(0, dial.y - 14, R - 1));
-    this.art.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, 0.7, 5), this.wire));
   }
 
   /** A dial on the face of a box: a knob on a ring of ticks running clockwise from down-left (off) to down-right (full). */
@@ -3068,7 +2971,6 @@ class ToolView {
         fluidOpacity(this.thread.mat, through);
       }
     }
-    this.floats.forEach((f, k) => (f.m.position.y = f.at(t.tanks[k])));
     if (this.spirit) {
       const { column, whole, stump } = this.spirit;
       if (t.broken && whole.visible) {

@@ -64,8 +64,6 @@ function pieceSpace(p: Piece, t = p.h): number {
 
 /** The room inside a stack of pieces, in world units cubed. */
 export const spaceOf = (ps: readonly Piece[]) => ps.reduce((t, p) => t + pieceSpace(p), 0);
-/** How tall a stack of pieces is. */
-export const heightOf = (ps: readonly Piece[]) => ps.reduce((t, p) => t + p.h, 0);
 
 /** How high above its bottom fluid filling `share` of a stack of pieces stands, as it settles into them. */
 export function levelIn(ps: readonly Piece[], share: number): number {
@@ -97,20 +95,15 @@ export const FUNNEL_TIP = 6;
 
 /**
  * Tank k of a shape's inside, `d` deep front to back, as it's drawn, bottom up: a sump under its floor, then the
- * tank; a funnel narrowing to its stem; a tube with a little funnel on top; or an upright cylinder, with a narrow neck
- * on top of it if it has one.
+ * tank; a funnel narrowing to its stem; a tube with a little funnel on top; or an upright cylinder.
  */
 export function tankPieces(sh: ToolShape, k: number, d: number): Piece[] {
-  // a tank with a neck is filled through an inlet off to one side, and is as wide as its neck says (see ToolShape.neck)
-  const w = sh.neck ? sh.neck.body : sh.tanks[k].x1 - sh.tanks[k].x0;
+  const w = sh.tanks[k].x1 - sh.tanks[k].x0;
   const h = sh.tankH ?? TANK_H;
   if (sh.round) {
     const s = sh.sump;
     const tank = { h, w0: w, d0: w, w1: w, d1: w, round: true };
-    const pieces: Piece[] = s ? [{ h: s.h, w0: SUMP_TIP, d0: SUMP_TIP, w1: s.w, d1: s.w, round: true }, tank] : [tank];
-    const n = sh.neck;
-    if (n) pieces.push({ h: n.h, w0: n.w, d0: n.w, w1: n.w, d1: n.w, round: true });
-    return pieces;
+    return s ? [{ h: s.h, w0: SUMP_TIP, d0: SUMP_TIP, w1: s.w, d1: s.w, round: true }, tank] : [tank];
   }
   if (sh.funnel) return [{ h, w0: FUNNEL_TIP, d0: FUNNEL_TIP, w1: w, d1: d }];
   const box = { h, w0: w, d0: d, w1: w, d1: d };
@@ -135,7 +128,7 @@ export function tankDepth(kind: ToolKind): number {
   const want = (sh.tankCap ?? TANK_CAP) * SPACE_PER_ATOM;
   // a tool with no tanks (a thermometer) has no inside
   if (!sh.tanks.length) d = 0;
-  else if (sh.round) d = sh.neck ? sh.neck.body : sh.tanks[0].x1 - sh.tanks[0].x0;
+  else if (sh.round) d = sh.tanks[0].x1 - sh.tanks[0].x0;
   else {
     let [lo, hi] = [0.1, 5000];
     for (let i = 0; i < 60; i++) {
@@ -617,29 +610,6 @@ export const DIPPERS: readonly ToolKind[] = ['strip', 'thermometer', 'thermomete
 export const isDipper = (kind: ToolKind): boolean => DIPPERS.includes(kind);
 
 /**
- * A swell bulb (see SHAPES.dilatometer): a squat round bulb `w` across and `h` tall, over a little sump, under a
- * narrow neck (see ToolShape.neck). The neck holds about a fifth of what the bulb does, so fluid that fills the bulb
- * and swells by a twentieth climbs a quarter of the neck. The two bulbs stand pressed together like the letters
- * "db": their necks side by side in the middle, `gap` apart, each up from the inner edge of its bulb, with `marks`
- * graduations across both. Above the marks the necks part: each carries on as a thin tube leaning out and up,
- * `inlet.rise` higher, to a little funnel (reaching `inlet.w` either side of its middle, `inlet.h` deep) at its top,
- * the two funnels a cell apart, which is where each bulb is filled.
- */
-export const BULB = { w: 34, h: 20, sump: { w: 10, h: 5 }, neck: { w: 7, h: 90 }, marks: 20, gap: 1, inlet: { w: 7, h: 8, rise: 32 } };
-const BULB_BODY: Piece[] = [
-  { h: BULB.sump.h, w0: SUMP_TIP, d0: SUMP_TIP, w1: BULB.sump.w, d1: BULB.sump.w, round: true },
-  { h: BULB.h, w0: BULB.w, d0: BULB.w, w1: BULB.w, d1: BULB.w, round: true },
-];
-/** How much a swell bulb holds below its neck, by volume: as much as it's drawn to hold (see SPACE_PER_ATOM), about 0.29 flask. */
-export const BULB_BODY_CAP = Math.round(spaceOf(BULB_BODY) / SPACE_PER_ATOM);
-/** How much a swell bulb's neck holds, by volume: about 0.055 flask. */
-export const BULB_NECK_CAP = Math.round((((Math.PI / 4) * BULB.neck.w ** 2 * BULB.neck.h) / SPACE_PER_ATOM));
-/** How much of its neck a swell bulb holding `vol` (by volume) fills: 0 while the bulb itself isn't full, 1 at the brim. */
-export function neckShare(vol: number): number {
-  return Math.max(0, Math.min(1, (vol - BULB_BODY_CAP) / BULB_NECK_CAP));
-}
-
-/**
  * How a wicking strip behaves (see SHAPES.strip and Tool.wick). It's bare paper, hanging from a clip, its foot cut to
  * a point. Touched to a fluid, its foot takes a spot of it (see Tool.touch); stood in a fluid, it drinks it, the
  * carrier, up the paper, carrying what's on it along at each species' own pace (see Bed):
@@ -1014,7 +984,7 @@ export function bondDots(): { x: number; y: number }[] {
 
 export type ToolKind =
   | 'dispenser' | 'pipette' | 'exchanger' | 'separator' | 'splitter' | 'multiplexer' | 'sorter' | 'heater'
-  | 'spectroscope' | 'meter' | 'thermometer' | 'thermometerWide' | 'dilatometer' | 'strip' | 'column' | 'tank'
+  | 'spectroscope' | 'meter' | 'thermometer' | 'thermometerWide' | 'strip' | 'column' | 'tank'
   | 'receptacle' | 'shadowlamp' | 'testpaper' | 'bondpaper';
 
 /**
@@ -1079,15 +1049,6 @@ export interface ToolShape {
    * and spouts) is there, just inside its front wall (see plumbZ in bodies.ts), not under its middle.
    */
   front?: boolean;
-  /**
-   * A narrow neck on top of each tank (a round one, `body` across), `w` across and `h` tall. The tank fills first,
-   * then its neck, so a small change in how much it holds shows as a big change in how high it stands. Such a tank
-   * isn't under its opening: `bodies` and `necks` are where each tank's middle and its neck's are, across, and the
-   * tank's own x0 and x1 are its inlet's, a little funnel `inlet.h` deep with its mouth at height `inlet.y`, above the
-   * neck's top, which a thin tube leans down and in to: that's where fluid goes in, and where what no longer fits
-   * spills from.
-   */
-  neck?: { w: number; h: number; body: number; bodies: number[]; necks: number[]; inlet: { h: number; y: number } };
   /**
    * Where its built-in controls are, one valve per entry: a splitter's or multiplexer's selector, the station's
    * faucet's; or a dial (see dial). A tool has no flow valves of its own: what lets a spout out
@@ -1286,34 +1247,6 @@ export const SHAPES: Record<ToolKind, ToolShape> = {
     spoutY: TUBE_H + 32,
     box: { x0: -15, x1: 15, y0: -6, y1: TUBE_H + 34 },
   },
-  dilatometer: {
-    // two swell bulbs (see BULB) pressed together like "db", necks side by side in the middle; each filled through a
-    // funnel at the top of its neck, where the necks lean apart, a cell from the other, and draining slowly to a
-    // spout under that; one wire wound round both, from a box under them whose dial sets its heat
-    tanks: [
-      { name: 'A', x0: -CELL / 2 - BULB.inlet.w, x1: -CELL / 2 + BULB.inlet.w },
-      { name: 'B', x0: CELL / 2 - BULB.inlet.w, x1: CELL / 2 + BULB.inlet.w },
-    ],
-    tankH: BULB.h,
-    tankCap: BULB_BODY_CAP + BULB_NECK_CAP,
-    round: true,
-    sump: BULB.sump,
-    neck: {
-      ...BULB.neck,
-      body: BULB.w,
-      bodies: [-(BULB.gap + BULB.w) / 2, (BULB.gap + BULB.w) / 2],
-      necks: [-(BULB.gap + BULB.neck.w) / 2, (BULB.gap + BULB.neck.w) / 2],
-      inlet: { h: BULB.inlet.h, y: -(BULB.neck.h + BULB.inlet.rise + BULB.inlet.h) },
-    },
-    valves: [{ x: 0, y: 46 }],
-    dial: 0,
-    maxFlow: PIPETTE_FLOW,
-    // each comes with a stopcock fitted, so the bulbs hold what's poured in until they're opened
-    fitted: true,
-    spouts: [-CELL / 2, CELL / 2],
-    spoutY: 58,
-    box: { x0: -CELL / 2 - 14, x1: CELL / 2 + 14, y0: -(BULB.neck.h + BULB.inlet.rise + BULB.inlet.h) - 6, y1: 62 },
-  },
   strip: {
     // bare paper hanging from a clip (see STRIP.paper), its foot cut to a point, with no tanks, spouts or valves
     tanks: [],
@@ -1499,9 +1432,6 @@ export const tankX = (tk: { x0: number; x1: number }) => (tk.x0 + tk.x1) / 2;
  */
 export const HELIX = { x0: -CELL / 2, x1: CELL / 2, y: TANK_SECTION.h + 26, r: 6, halfTwists: 9 };
 
-/** The inside of a tank with a neck, by kind of tool (see Tool.level): every tank of a kind is alike. */
-const necked = new Map<ToolKind, Piece[]>();
-
 export const TOOL_NAMES: Record<ToolKind, string> = {
   dispenser: 'Dispenser',
   pipette: 'Pipette',
@@ -1514,7 +1444,6 @@ export const TOOL_NAMES: Record<ToolKind, string> = {
   meter: 'Flow meter',
   thermometer: 'Fine thermometer',
   thermometerWide: 'Wide thermometer',
-  dilatometer: 'Swell bulbs',
   strip: 'Wicking strip',
   column: 'Column',
   tank: 'Tank',
@@ -1656,9 +1585,6 @@ export interface Cock {
  *   it's changed for the next supply's (see CHANGEOVER).
  * - A **flow meter** is an inline instrument (see INLINE_TOOLS): its tube drains straight through to one spout, and
  *   it shows what flows out, averaged over the recent past (see INSTRUMENT_TAU, rate and meterText).
- * - **Swell bulbs** are two little round tanks with narrow necks (see BULB), pressed together so the necks stand
- *   side by side, each draining at up to PIPETTE_FLOW, heated alike by one wire whose temperature a dial sets (see
- *   wireTemperature and heatBy), so how much each swells shows side by side.
  * - A **wicking strip** is bare paper, with no tanks. Its foot touched to a fluid takes a spot of it (see touch), and
  *   stood in a fluid, it drinks it up (see bath), carrying each species of the spot along at its own pace (see wick
  *   and STRIP_RUN), to leave it as a band once the paper's dry. It's used once.
@@ -1901,10 +1827,6 @@ export class Tool {
     }
     const T = this.tanks.length;
     const parts = (n: number) => Array.from({ length: n }, (_, j) => this.packet(T + j));
-    if (this.kind === 'dilatometer') {
-      const wireT = wireTemperature(this.valves[this.shape.dial!]);
-      for (const v of this.tanks) heatBy(v, wireT, h);
-    }
     const open = this.shape.spouts.map((_, j) => this.open(j));
     // a tank with a spout of its own lets out as far as that's open; one tank feeding several spouts draws on itself
     // as far as the most open of them is (see throttle)
@@ -2349,20 +2271,13 @@ export class Tool {
    * How high the fluid in tank k stands, as a share of the tank's full height, for how fast it drains: in step with
    * how full it is, except in a tank with a cup on top (see cupFillHeight), whose narrow tube fills first, or a sump
    * below (see sumpFillHeight), which fills first and is measured from its tip. This goes by the tank's flat outline,
-   * as the game has always drained, not by how it's drawn in the room (see tankPieces), so flows stay as they were;
-   * but a tank with a neck goes by how it's drawn, from its sump's tip to its neck's top.
+   * as the game has always drained, not by how it's drawn in the room (see tankPieces), so flows stay as they were.
    */
   level(k: number): number {
     const v = this.tanks[k];
     const share = Math.min(1, volume(v) / v.cap);
-    const { cup, sump, neck, tanks, tankH = TANK_H } = this.shape;
+    const { cup, sump, tanks, tankH = TANK_H } = this.shape;
     const w = tanks[k].x1 - tanks[k].x0;
-    if (neck) {
-      // a newer shape, with no flows to keep as they were: by how it's drawn (its outline worked out once per kind)
-      let pieces = necked.get(this.kind);
-      if (!pieces) necked.set(this.kind, (pieces = tankPieces(this.shape, k, w)));
-      return levelIn(pieces, share) / heightOf(pieces);
-    }
     if (sump) return sumpFillHeight(share, w, tankH, sump) / (tankH + sump.h);
     if (cup) return cupFillHeight(share, w, tankH, 2 * cup.w, cup.h) / (tankH + cup.h);
     return share;

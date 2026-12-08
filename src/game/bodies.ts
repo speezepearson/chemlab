@@ -137,7 +137,7 @@ export function tankRect(t: Tool, k: number): { x0: number; x1: number; y0: numb
 
 /**
  * Where fluid goes into a tank, in the tool's flat frame: its open top, or the mouth of the little funnel on top if it
- * has one, or its inlet if it has a neck (see ToolShape.neck), or the supply station's funnel (see STATION).
+ * has one, or the supply station's funnel (see STATION).
  */
 export function openingOf(t: Tool, k: number): { x0: number; x1: number; y: number; hz: number } {
   const r = tankRect(t, k);
@@ -147,9 +147,6 @@ export function openingOf(t: Tool, k: number): { x0: number; x1: number; y: numb
     return { x0: cx - w, x1: cx + w, y, hz: w };
   }
   const cx = (r.x0 + r.x1) / 2;
-  // a tank with a neck is filled through its inlet, a little funnel as deep front to back as across
-  const neck = t.shape.neck;
-  if (neck) return { x0: r.x0, x1: r.x1, y: neck.inlet.y, hz: (r.x1 - r.x0) / 2 };
   const cup = t.shape.cup;
   if (!cup) return { x0: r.x0, x1: r.x1, y: r.y0, hz: TOOL_DEPTH[t.kind].tank / 2 };
   return { x0: cx - cup.w, x1: cx + cup.w, y: r.y0 - cup.h, hz: cup.w };
@@ -267,16 +264,7 @@ function shapeParts(t: Tool): ToolPart[] {
     hz: Math.max(D.tank / 2 + 2, sh.cup ? sh.cup.w + 1 : 0), round: sh.round,
   };
   if (sh.round) tanks.hz = (tanks.x1 - tanks.x0) / 2;
-  // tanks with necks: each bulb on its own, round, where it is; the necks together above them; and each one's inlet,
-  // above its neck (the thin tubes leaning in from them are too slight to bump into)
-  const neck = sh.neck;
-  const upper: ToolPart[] = neck
-    ? [
-        ...neck.bodies.map((x) => ({ x0: x - neck.body / 2 - 2, x1: x + neck.body / 2 + 2, y0: -2, y1: bottom, hz: neck.body / 2 + 2, round: true })),
-        { x0: Math.min(...neck.necks) - neck.w / 2 - 1, x1: Math.max(...neck.necks) + neck.w / 2 + 1, y0: -neck.h - 2, y1: -2, hz: neck.w / 2 + 1 },
-        ...sh.tanks.map((k) => ({ x0: k.x0 - 1, x1: k.x1 + 1, y0: neck.inlet.y - 2, y1: neck.inlet.y + neck.inlet.h + 2, hz: (k.x1 - k.x0) / 2 + 1 })),
-      ]
-    : [tanks];
+  const upper: ToolPart[] = [tanks];
   if (bottom >= b.y1) return upper;
   const valves = sh.valves ?? [];
   const xs = [...sh.spouts, ...valves.map((v) => v.x), ...sh.tanks.map(tankX)];
@@ -323,7 +311,7 @@ export function toolCenter(t: Tool): Vec3 {
 
 /**
  * Tank k's inside as it's drawn (see tankPieces): its pieces, bottom up from `bottom` in the tool's flat frame (y
- * down), the middle across of each (a swell bulb's neck isn't over its bulb, see ToolShape.neck), and how far in front
+ * down), the middle across of each, and how far in front
  * of the tool's middle each one's bottom is centred (a hopper's at the front, see ToolShape.front), its top always
  * being on the middle.
  */
@@ -331,8 +319,7 @@ export function tankInside(t: Tool, k: number): { pieces: Piece[]; bottom: numbe
   const sh = t.shape;
   const pieces = tankPieces(sh, k, TOOL_DEPTH[t.kind].tank);
   const bottom = (sh.tankH ?? TANK_H) + (sh.cup || sh.funnel ? 0 : (sh.sump?.h ?? 0));
-  const n = sh.neck;
-  const xs = pieces.map((_, i) => (!n ? tankX(sh.tanks[k]) : i === pieces.length - 1 ? n.necks[k] : n.bodies[k]));
+  const xs = pieces.map(() => tankX(sh.tanks[k]));
   // a hopper that leans forward to its tip (see ToolShape.front) has its bottom's middle at the tip
   const zs = pieces.map((_, i) => (i === 0 && sh.front && sh.sump ? plumbZ(t) : 0));
   return { pieces, bottom, xs, zs };

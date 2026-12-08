@@ -264,7 +264,7 @@ The view is Three.js code with no unit tests, so verify drawing and interaction 
   undone with it; in hand it's the engine's `Held` of kind `'cock'`, and it's stocked in the cabinet as `'stopcock'`.
   Whatever asks where fluid leaves must go through the engine's `outletAt`/`faucetOutlet`/`mountAt`/`nozzleOut` (or
   `spoutAt` in `bodies.ts`), which count it; `spoutTip` is the bare tip. A tool comes with a shut one on each spout if
-  its shape is `fitted` (the dispenser, the pipette, the big tank and the swell bulbs). A tool feeding several spouts from one tank throttles them by
+  its shape is `fitted` (the dispenser, the pipette and the big tank). A tool feeding several spouts from one tank throttles them by
   `throttle` in `tools.ts`. Built-in valves (`ToolShape.valves`) are only controls that share out or set something:
   the splitter's and multiplexer's selectors, dials, the station's faucet.
 - **What's drawn is what's hit.** Every mesh a `ToolView` builds is registered as part of the tool for the crosshair's
@@ -310,13 +310,11 @@ The view is Three.js code with no unit tests, so verify drawing and interaction 
     built-in valves. Then Enter writes its own `note`, and its collision is whatever
     `toolParts` gives it (a thermometer's, only the top of its rod; a strip's, its clip), so code that reaches for
     `tanks[0]` must allow for there being none.
-  - A tank needn't be under its opening: one with a `neck` (the swell bulbs') has its bulb and neck where the flag
-    says, and its own `x0` and `x1` are its inlet's, since it's the openings and spouts that line up (see the magnet).
   - A tank needn't drain under its middle: one with `front` (the box tanks and the big tank) has a shallow hopper
     under its whole floor leaning forward to its tip at the front, and all its plumbing (pipes, spouts, their stopcocks) is
     `plumbZ` (`bodies.ts`) in front of the tool's middle. Build anything under its tanks at that depth, and get a
     spout's place from `spoutAt` (or `spoutTip`), never by assuming z = 0.
-  - `ToolShape` flags cover most variations: `tankH`, `tankCap`, `funnel`, `cup`, `sump`, `front`, `neck`, `valves` (built-in controls only), `dial`, `fitted` (comes with stopcocks), `round`, `fixed`, `wall`, `flat`, `sealed`, `maxFlow`, `label`; and per tank, `cap`, `sealed` and `label`. A plain spout is a short stub (`SPOUT_STUB`) for a stopcock to go on.
+  - `ToolShape` flags cover most variations: `tankH`, `tankCap`, `funnel`, `cup`, `sump`, `front`, `valves` (built-in controls only), `dial`, `fitted` (comes with stopcocks), `round`, `fixed`, `wall`, `flat`, `sealed`, `maxFlow`, `label`; and per tank, `cap`, `sealed` and `label`. A plain spout is a short stub (`SPOUT_STUB`) for a stopcock to go on.
 - **Unique tools** (`UNIQUE_TOOLS`: the spectroscope, the receptacle and the shadow lamp) aren't on
   an equipment wheel and can't be put away. `uniqueTools()` keeps at most one of each and always adds one of each. The `receptacle` kind is the
   whole supply station (`STATION` in `tools.ts`): its tanks are the funnel and the ship's reservoir, in that
@@ -342,7 +340,7 @@ The view is Three.js code with no unit tests, so verify drawing and interaction 
   name. A tool's own state goes in `Tool.memory` as numbers (a sheet of blotting paper keeps what it shows there
   only while that's still coming up; with none, it loads showing all it holds).
   A saved tool of a kind there no longer is (the composition analyzer, which the test paper replaced, the bond
-  visualizer, which the bond paper replaced, the dish, the sleeper culture and the shadow paper, which the shadow lamp's own screen replaced) is dropped as
+  visualizer, which the bond paper replaced, the dish, the sleeper culture, the swell bulbs and the shadow paper, which the shadow lamp's own screen replaced) is dropped as
   the save loads, with the hoses on its spouts (its id isn't given to a tool the load adds, or that tool would get
   them); so is a stored volume slider for a sound that's gone (`parseVolumes`).
 

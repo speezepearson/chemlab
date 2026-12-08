@@ -384,7 +384,7 @@ describe('valves', () => {
 
   it('are built in only where they share out or set something, not to let a spout out slower', () => {
     const builtIn = (Object.keys(SHAPES) as ToolKind[]).filter((k) => SHAPES[k].valves);
-    expect(builtIn.sort()).toEqual(['dilatometer', 'heater', 'multiplexer', 'receptacle', 'splitter']);
+    expect(builtIn.sort()).toEqual(['heater', 'multiplexer', 'receptacle', 'splitter']);
     for (const kind of Object.keys(SHAPES) as ToolKind[]) expect(new Tool(kind, 0).valves.length, kind).toBe(SHAPES[kind].valves?.length ?? 0);
   });
 

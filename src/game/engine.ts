@@ -37,7 +37,7 @@ import {
 } from './space';
 import {
   changeoverAt, BOND_KEYS, HEATER, HEATER_CELLS, HEATER_TUBE, DIVERTER_HOLD, Hose, MAX_FLOW, SHAPES, STATION, STRIP_FOOT, SUMP_TIP,
-  TANK_H, TOOL_NAMES, isBlotter, isDipper, isThermometer, Blotter, Tool, UNIQUE_TOOLS, cupFillHeight, type Cock, type HoseMount, drip, mouthBelow, sameMount, sumpFillHeight, levelIn, spaceOf, tankPieces, tankX,
+  TANK_H, TOOL_NAMES, isBlotter, isDipper, isThermometer, Blotter, Tool, UNIQUE_TOOLS, cupFillHeight, type Cock, type HoseMount, drip, mouthBelow, sameMount, sumpFillHeight, tankX,
   type Mouth, type ToolKind,
 } from './tools';
 import { typingIn } from './typing';
@@ -308,7 +308,7 @@ const oldHeater = (st: SaveState['tools'][number]): number => (st.kind === 'heat
  * runs on as it did (see GameEngine.loadCocks).
  */
 const OLD_FLOW: Partial<Record<ToolKind, number[]>> = {
-  dispenser: [0], pipette: [0], tank: [0], column: [0], exchanger: [0, 1], separator: [0, 0], dilatometer: [0, 1],
+  dispenser: [0], pipette: [0], tank: [0], column: [0], exchanger: [0, 1], separator: [0, 0],
 };
 /**
  * The nearest and furthest something can be held, from the eyes to its middle, beyond its own size. It isn't brought
@@ -1045,8 +1045,7 @@ export class GameEngine {
           longHeaters.set(st.id, old);
           st = { ...st, cocks: lastOf(st.cocks), ends: lastOf(st.ends) };
         }
-        // (an older save's swell bulbs had a valve under each bulb before their dial, which is all they have now)
-        const valves = st.kind === 'dilatometer' && saved.length === 3 ? [saved[2]] : SHAPES[st.kind].valves ? saved : [];
+        const valves = SHAPES[st.kind].valves ? saved : [];
         const t = new Tool(st.kind, st.id, pose(fromFrac({ x: st.fx, y: st.fy }), st), valves);
         this.loadCocks(t, st, saved);
         t.tanks.forEach((v, k) => st.tanks?.[k] && loadVessel(v, st.tanks[k]));
@@ -3327,7 +3326,7 @@ export class GameEngine {
    * Every vessel holding fluid, with how exposed that fluid is to the room (see exposure): how deep it stands, and
    * how wide on average, as it's shown, taking the flat outline its shape is built from. A flask fills its wide base
    * first; a tank fills straight up, a funnel from its narrow stem; a pipette fills its tube, then its cup; a sump
-   * fills first; a swell bulb fills its bulb, then its neck; a heater's tube holds a shallow stream along its floor.
+   * fills first; a heater's tube holds a shallow stream along its floor.
    */
   private exposures(): [Vessel, number][] {
     const out: [Vessel, number][] = [];
@@ -3343,12 +3342,7 @@ export class GameEngine {
       t.tanks.forEach((v, k) => {
         if (v.N <= 0) return;
         const W = sh.tanks[k].x1 - sh.tanks[k].x0;
-        if (sh.neck) {
-          // as it's drawn: its depth, and the side of a square as big across as it is on average
-          const ps = tankPieces(sh, k, W);
-          const h = levelIn(ps, share(v));
-          out.push([v, exposure(h, Math.sqrt((share(v) * spaceOf(ps)) / h))]);
-        } else if (sh.cup) {
+        if (sh.cup) {
           const cupW = 2 * sh.cup.w;
           const h = cupFillHeight(share(v), W, H, cupW, sh.cup.h);
           const area = share(v) * (W * H + ((W + cupW) / 2) * sh.cup.h);
