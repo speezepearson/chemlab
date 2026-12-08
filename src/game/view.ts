@@ -1424,7 +1424,7 @@ function drawThermometerScale(sc: Screen, kind: ThermometerKind): void {
 const NEEDLE_SWEEP = (140 * Math.PI) / 180;
 
 /**
- * The supply station's needle: an enamel dial with no words or numbers, a needle swinging across it from its
+ * The supply station's needle: an enamel dial with no words or numbers on it (PURITY is printed on the plate over it), a needle swinging across it from its
  * left stop (see needleAt), evenly spaced ticks, and a red line where the diverter's line is, with a green band from
  * there to the right stop. `u` is how far across the needle stands, from 0 to 1 (see Tool.needle).
  */
@@ -2835,10 +2835,11 @@ class ToolView {
     rod(art, glassMat, v3(fx, stem, 0), v3(fx, stem, face), FUNNEL_TIP / 2);
     block(art, pipeMat, fx - 5, fx + 5, stem - 5, stem + 5, face, face + 1.5);
     this.diverter = new Screen(art, dp.x0, dp.x1, dp.y0, dp.y1, face + 0.3, 8, true);
-    // the purity needle's dial, beside it: an enamel face in a dark bezel
+    // the purity needle's dial, beside it: an enamel face in a dark bezel, with what it reads printed over it
     const nd = STATION.needle;
     block(art, darkMat, nd.x0 - 2, nd.x1 + 2, nd.y0 - 2, nd.y1 + 2, face, face + 0.8, 1.5);
     this.needle = new Screen(art, nd.x0, nd.x1, nd.y0, nd.y1, face + 0.9, 10);
+    printed(art, 'purity', (nd.x0 + nd.x1) / 2, nd.y0 - 8, face + 0.1, 6);
 
     // the reservoir's column: its back, its fluid, and the glass in front
     block(art, darkMat, x - paneW / 2, x + paneW / 2, 0, H, wall, wall + 0.5);
