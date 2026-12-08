@@ -2854,9 +2854,9 @@ export class GameEngine {
       this.change(() => p.t.press());
       return;
     }
-    // anywhere else, what's held is set down, or put in the cabinet if that's what the crosshair is on (but a hose's
-    // nozzle: C sets that down), or with empty hands, what's looked at picked up
-    if (this.held ? this.held.kind !== 'hose' : p && this.grabbable(p)) this.grabOrRelease(shift);
+    // anywhere else, what's held is set down (a hose's nozzle as C sets it down), or put in the cabinet if that's what
+    // the crosshair is on, or with empty hands, what's looked at picked up
+    if (this.held || (p && this.grabbable(p))) this.grabOrRelease(shift);
   }
 
   /**
@@ -4409,7 +4409,8 @@ export class GameEngine {
         : 'set it down';
       // a button looked at takes the click
       if (this.intoCabinet()) add(['LMB'], 'put it in the cabinet');
-      else if (!this.onButton() || h.kind === 'hose') add([h.kind === 'hose' ? 'C' : 'LMB'], ok ? how : `${how}: not here`, !ok);
+      // (a hose's nozzle C sets down too, which is how it's done with a button looked at)
+      else if (!this.onButton() || h.kind === 'hose') add([this.onButton() ? 'C' : 'LMB'], ok ? how : `${how}: not here`, !ok);
       if (this.useWouldDo())
         add(
           ['E'],
@@ -4471,7 +4472,7 @@ export class GameEngine {
    */
   private leftWouldDo(): boolean {
     if (this.onButton()) return this.pressable();
-    if (this.held) return this.held.kind !== 'hose' && (this.intoCabinet() || (!!this.placed && 'rest' in this.placed));
+    if (this.held) return this.intoCabinet() || (!!this.placed && 'rest' in this.placed);
     const p = this.target;
     return !!this.cockAimed() || (!!p && this.grabbable(p));
   }
