@@ -1483,8 +1483,9 @@ function fLabel(k: number): string {
 
 /**
  * A spectroscope's screen: a graph of the bonds passing through it lately, by energy (see spectroscopeAt). E, in uB,
- * runs across on a log scale, along a baseline halfway up, with ticks as on log paper (at 1 to 9 times each power of
- * ten, the powers of ten longer, and numbered along the screen's foot). f, in S with a prefix to suit the range (see spectroscopeUnit), runs up from the baseline for stable
+ * runs across on a log scale, along an axis at the plot's foot, with ticks as on log paper (at 1 to 9 times each
+ * power of ten, the fives longer and the powers of ten longer still, numbered under it, with a faint line up the
+ * plot), and the same ticks across the baseline halfway up. f, in S with a prefix to suit the range (see spectroscopeUnit), runs up from the baseline for stable
  * bonds and down from it for uphill ones, on a log scale that ranges itself to the tallest line (see spectroscopeTop
  * and spectroscopeY), with log-paper ticks both ways along the left, the powers of ten numbered, so they slide as the
  * flow changes; clipped at the plot's top and bottom.
@@ -1513,15 +1514,19 @@ function drawSpectroscope(sc: Screen, t: Tool, energies: readonly number[]): voi
   ctx.strokeStyle = ctx.fillStyle = ctx.shadowColor = green(0.75);
   ctx.shadowBlur = 1.5 * ppu;
   ctx.lineWidth = 0.6;
+  // f's axis up the left, the baseline, and E's axis along the plot's foot
   ctx.beginPath();
   ctx.moveTo(p.x0, p.y0);
   ctx.lineTo(p.x0, p.y1);
+  ctx.lineTo(p.x1, p.y1);
   ctx.moveTo(p.x0, base);
   ctx.lineTo(p.x1, base);
   ctx.stroke();
   const mono = (px: number) => `${px}px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
-  // the ticks' numbers smaller than the axes' titles
-  ctx.font = mono(3.5);
+  // E's ticks, up from its axis, as on log paper, each power of ten longer and numbered under it, with a faint line
+  // up the whole plot from it, and ticks across the baseline too, so a peak's E can be read off either; the ticks'
+  // numbers smaller than the axes' titles
+  ctx.font = mono(3.8);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (let d = Math.floor(lnE0 / Math.LN10); d <= Math.ceil(lnE1 / Math.LN10); d++)
@@ -1529,12 +1534,26 @@ function drawSpectroscope(sc: Screen, t: Tool, energies: readonly number[]): voi
       const e = m * 10 ** d;
       const l = Math.log(e);
       if (l < lnE0 || l > lnE1) continue;
-      const tick = m === 1 ? 2 : 1;
+      const tick = m === 1 ? 3.5 : m === 5 ? 2.2 : 1.5;
       ctx.beginPath();
+      ctx.moveTo(X(l), p.y1);
+      ctx.lineTo(X(l), p.y1 - tick);
       ctx.moveTo(X(l), base - tick / 2);
       ctx.lineTo(X(l), base + tick / 2);
       ctx.stroke();
-      if (m === 1) ctx.fillText(String(+e.toPrecision(1)), X(l), p.y1 + 1.5);
+      if (m === 1) {
+        ctx.save();
+        ctx.strokeStyle = green(0.22);
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 0.4;
+        ctx.setLineDash([1, 1]);
+        ctx.beginPath();
+        ctx.moveTo(X(l), p.y0);
+        ctx.lineTo(X(l), p.y1);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillText(String(+e.toPrecision(1)), X(l), p.y1 + 1.2);
+      }
     }
   ctx.font = mono(5);
   ctx.textAlign = 'right';
