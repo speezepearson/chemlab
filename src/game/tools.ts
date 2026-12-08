@@ -498,6 +498,13 @@ export const INLINE_DOCK = 150;
  */
 export const INSTRUMENT_TAU = 0.5;
 /**
+ * How far back the spectroscope's reading goes, in sim seconds: it reads the plain average of what passed through it
+ * over just that long (see Tool.window), so what's stopped passing is gone from its graph exactly that long after,
+ * with no trace of it left to linger on its log axis, which shows lines ten thousand times weaker than the strongest.
+ * It lags as much, on average, as INSTRUMENT_TAU's smoothing does.
+ */
+export const SPECTROSCOPE_WINDOW = 2 * INSTRUMENT_TAU;
+/**
  * The spectroscope's cabinet, right of the tube, with its screen, and how high the pipe from the tube into it runs,
  * in local units. The flow meter has none, just a little readout (see METER_BODY).
  */
@@ -1666,7 +1673,7 @@ export interface Cock {
  *   temperature of whatever fluid it's dipped in, or the room's (see warm and bath), and which shatters, for good, if
  *   that's too hot for it.
  * - A **spectroscope** is an inline instrument too, which lets everything through, counting the bonds that pass over
- *   the recent past (see INSTRUMENT_TAU and bondCounts) and showing them by energy as a graph (see spectroscopeAt).
+ *   the last SPECTROSCOPE_WINDOW (see window and bondCounts) and showing them by energy as a graph (see spectroscopeAt).
  * - A **shadow lamp** has no tanks either: it's a trough with a lamp in a box at one end (see LAMP), fixed on a bench
  *   of its own, with a button that lights it and puts it out (see press), and a screen at its other end that
  *   fluoresces where its light falls on it (see SCREEN, glow and fluoresce).
@@ -1715,8 +1722,8 @@ export class Tool {
   /** What step hands out, emptied and reused from step to step, so stepping allocates no fluid (see packet). */
   private scratch: Vessel[] = [];
   /**
-   * A spectroscope's reading: how many of each bond (in BOND_KEYS order) have passed through it per sim second, in
-   * the recent past (see INSTRUMENT_TAU); all 0 once they're down to less than TRACE a sim second in all.
+   * A spectroscope's reading: how many of each bond (in BOND_KEYS order) have passed through it per sim second, over
+   * the last SPECTROSCOPE_WINDOW sim seconds (see window); all 0 once nothing's passed for that long.
    */
   bonds: number[] = BOND_KEYS.map(() => 0);
   /**
@@ -1792,6 +1799,11 @@ export class Tool {
   private aglow = false;
   /** An inline instrument's exponentially weighted average of what it's measured, per sim second (see smooth). */
   private smoothed: number[] | null = null;
+  /**
+   * What a spectroscope has measured over the last SPECTROSCOPE_WINDOW sim seconds, step by step, oldest first: each
+   * step's length and what it measured over it (see window).
+   */
+  private seen: { h: number; x: number[] }[] = [];
   /**
    * The player's note about the whole tool, written above it; empty for none. Only a tool with no tank, or more than
    * one, has one: on a tool with one tank, its tank's label (Vessel.label) does the job.
@@ -1889,6 +1901,7 @@ export class Tool {
     // again from nothing measured, as it would have to within less than TRACE
     if (this.tanks.every((tk) => tk.N <= 0) && this.rate === 0 && this.bonds.every((b) => b === 0)) {
       this.smoothed = null;
+      this.seen.length = 0;
       return this.none();
     }
     const T = this.tanks.length;
@@ -1929,10 +1942,7 @@ export class Tool {
       const [v] = this.smooth(h, [volume(packets[0])]);
       this.rate = v >= TRACE ? v : 0;
     }
-    if (this.kind === 'spectroscope') {
-      const bonds = this.smooth(h, bondCounts(packets[0]));
-      this.bonds = bonds.reduce((a, b) => a + b, 0) >= TRACE ? [...bonds] : bonds.map(() => 0);
-    }
+    if (this.kind === 'spectroscope') this.bonds = this.window(h, bondCounts(packets[0]));
     return this.out;
   }
 
@@ -2280,6 +2290,32 @@ export class Tool {
     const s = (this.smoothed ??= x.map(() => 0));
     x.forEach((v, i) => (s[i] = s[i] * keep + (v / h) * (1 - keep)));
     return s;
+  }
+
+  /**
+   * A spectroscope's reading after a step of h sim seconds in which it measured x: the plain average of what it's
+   * measured, per sim second, entry by entry, over the last SPECTROSCOPE_WINDOW sim seconds (counting nothing from
+   * before it started), as if whatever passed in each step passed evenly through it, so it comes out the same at any
+   * sim speed. Once nothing's passed for that long, it's all exactly 0.
+   */
+  private window(h: number, x: number[]): number[] {
+    const seen = this.seen;
+    seen.push({ h, x });
+    // how far back each step starts, counting from the newest's end, and so how much of it is in the window
+    let back = 0;
+    const sum = x.map(() => 0);
+    for (let i = seen.length - 1; i >= 0; i--) {
+      const st = seen[i];
+      const share = Math.min(1, (SPECTROSCOPE_WINDOW - back) / st.h);
+      back += st.h;
+      if (share <= 0) {
+        // (it and all before it are out of the window: they'll never count again)
+        seen.splice(0, i + 1);
+        break;
+      }
+      st.x.forEach((v, k) => (sum[k] += v * share));
+    }
+    return sum.map((v) => v / SPECTROSCOPE_WINDOW);
   }
 
   /**

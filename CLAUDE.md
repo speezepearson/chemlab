@@ -333,8 +333,8 @@ The view is Three.js code with no unit tests, so verify drawing and interaction 
   its reservoir it's changed for the next (`Tool.swap`, `CHANGEOVER`, `changeoverAt`): while its block is `away`,
   it has no mouth and lets nothing out, and through the whole changeover nothing on it can be worked.
 - **Inline instruments** (`INLINE_TOOLS`: the spectroscope and the flow meter) are a tube draining straight through at a fixed rate past the spectroscope's cabinet
-  (or the flow meter's little readout, `METER_BODY`), which reads what goes by, as an exponentially weighted average that fades the past smoothly (`INSTRUMENT_TAU`,
-  `Tool.smooth`). A hose's nozzle let go of over the tube snaps onto its
+  (or the flow meter's little readout, `METER_BODY`), which reads what goes by: the meter as an exponentially weighted average that fades the past smoothly (`INSTRUMENT_TAU`,
+  `Tool.smooth`), and the spectroscope as the plain average over a window (`SPECTROSCOPE_WINDOW`, `Tool.window`), so old lines don't linger on its log axis. A hose's nozzle let go of over the tube snaps onto its
   top (`docked` in `bodies.ts`, via the engine's `snapped`).
 - **The goal** is enough cryostabilizer in the station's reservoir (`tanks[1]`, against its supply's `goal`, once
   it's fitted for the last of `SUPPLIES`), not what's lying around in vessels.

@@ -14,7 +14,7 @@ import { FLASK_R, tankMouth } from './bodies';
 import { loadVessel, saveVessel } from './save';
 import { TILES } from './surfaces';
 import {
-  DRIP_FLOW, SUMP_TIP, EXCHANGE_RATE, HEATER, HEATER_BOX, HEATER_CELLS, HEATER_TAPS, INLINE_TOOLS, UNIQUE_TOOLS, METER_DIGITS, heatBy, heaterCellX, meterText, wireTemperature, FUNNEL_CAP, FUNNEL_RATE, Hose, MAX_FLOW, PIPETTE_FLOW, BOND_KEYS, SPECTROSCOPE, bondShares, bondCounts, spectroscopeAt, spectroscopeTop, spectroscopeUnit, spectroscopeY, INSTRUMENT_TAU, TUBE_CAP,
+  DRIP_FLOW, SUMP_TIP, EXCHANGE_RATE, HEATER, HEATER_BOX, HEATER_CELLS, HEATER_TAPS, INLINE_TOOLS, UNIQUE_TOOLS, METER_DIGITS, heatBy, heaterCellX, meterText, wireTemperature, FUNNEL_CAP, FUNNEL_RATE, Hose, MAX_FLOW, PIPETTE_FLOW, BOND_KEYS, SPECTROSCOPE, bondShares, bondCounts, spectroscopeAt, spectroscopeTop, spectroscopeUnit, spectroscopeY, INSTRUMENT_TAU, SPECTROSCOPE_WINDOW, TUBE_CAP,
   needleAt, STRIP, STRIP_FOOT, STRIP_RUN, footY, isDipper, stripInk, COLUMN, columnInk, wetness, leadOf, scorchAt, tankX, sieve, THERMOMETER, THERMOMETERS, isThermometer, type ThermometerKind, thermometerAt, BULB, BULB_BODY_CAP, BULB_NECK_CAP, neckShare, heightOf, INTAKE_CAP, REFERENCE_FLOW, CHANGEOVER, CHANGEOVER_S, CHANGEOVER_ALARM, changeoverAt, RESERVOIR_FILTER, SEPARATOR, STATION, gaugeSegments, SEPARATOR_PERFECT, SORTER, STATION_FUNNEL, SPACE_PER_ATOM, SEPARATOR_OUTLET, SEPARATOR_OUTLETS, SORTER_OUTLETS, SECTOR_ATOMS, TANK_CAP, Tool, counterflow, cupFillHeight, levelIn, spaceOf, tankDepth, tankPieces, SHAPES, type ToolKind, drip, dropRate, mouthBelow, throttle, sameMount, separate, composition, ringShare, LAMP, SCREEN, lampLight, type Mouth,
 } from './tools';
 
@@ -1894,33 +1894,56 @@ describe('spectroscope', () => {
     expect(spectroscopeUnit(1e3 * headroom * perS).exp).toBe(spectroscopeUnit(headroom * perS).exp + 3);
   });
 
-  it('lets everything through, reading the bonds passing lately, per sim second, rising and falling smoothly', () => {
+  it('lets everything through, reading the bonds passing over the last little while, per sim second, and none from before', () => {
     const sc = new Tool('spectroscope', 0);
     expect(sc.shape.spouts).toHaveLength(1);
     const src = new Vessel(Infinity);
     src.setMolecules(TARGET, CAP);
+    const other = new Vessel(Infinity);
+    other.setMolecules(pairOf('B', 'K'), CAP);
     const feed = 0.1 * CAP; // molecules per sim second
     let through = 0;
-    const run = (secs: number, on: boolean) => {
-      for (let i = 0; i < Math.round(secs / 0.02); i++) {
-        if (on) sc.tanks[0].addFrom(src, feed * 0.02);
-        through += sc.step(0.02)[0]?.n[TARGET] ?? 0;
+    const run = (secs: number, from: Vessel | null, dt = 0.02) => {
+      for (let i = 0; i < Math.round(secs / dt); i++) {
+        if (from) sc.tanks[0].addFrom(from, feed * dt);
+        through += sc.step(dt)[0]?.n[TARGET] ?? 0;
       }
     };
+    const W = SPECTROSCOPE_WINDOW;
     // a step up shows at once, but only in part
-    run(0.1, true);
+    run(0.1, src);
     expect(sc.bonds[bond('RG')]).toBeGreaterThan(0);
     expect(sc.bonds[bond('RG')]).toBeLessThan(0.5 * feed);
-    run(20 * INSTRUMENT_TAU, true);
-    expect(through / ((0.1 + 20 * INSTRUMENT_TAU) * feed)).toBeCloseTo(1, 2);
+    run(10 * W, src);
+    expect(through / ((0.1 + 10 * W) * feed)).toBeCloseTo(1, 2);
     for (const k of ['RG', 'RB', 'GB']) expect(sc.bonds[bond(k)] / feed).toBeCloseTo(1, 2);
     expect(sc.bonds[bond('BK')]).toBe(0);
-    // and a step down fades: about e^-1 of it is left after INSTRUMENT_TAU
-    run(INSTRUMENT_TAU, false);
-    expect(sc.bonds[bond('RG')] / feed).toBeGreaterThan(0.25);
-    expect(sc.bonds[bond('RG')] / feed).toBeLessThan(0.45);
-    run(40 * INSTRUMENT_TAU, false);
+    // changed for something else, what came before fades evenly, and is gone without a trace once the window's past
+    run(W / 2, other);
+    expect(sc.bonds[bond('RG')] / feed).toBeGreaterThan(0.4);
+    expect(sc.bonds[bond('RG')] / feed).toBeLessThan(0.6);
+    expect(sc.bonds[bond('BK')] / feed).toBeGreaterThan(0.4);
+    run(W / 2 + 0.1, other);
+    expect(sc.bonds[bond('RG')]).toBe(0);
+    expect(sc.bonds[bond('BK')] / feed).toBeCloseTo(1, 2);
+    // and stopped, it reads nothing at all once the window's past
+    run(W + 0.1, null);
     expect(sc.bonds.every((c) => c === 0)).toBe(true);
+  });
+
+  it('reads the same at any sim speed', () => {
+    const read = (dt: number) => {
+      const sc = new Tool('spectroscope', 0);
+      const src = new Vessel(Infinity);
+      src.setMolecules(TARGET, CAP);
+      for (let i = 0; i < Math.round(0.5 / dt); i++) {
+        sc.tanks[0].addFrom(src, 0.1 * CAP * dt);
+        sc.step(dt);
+      }
+      for (let i = 0; i < Math.round(0.6 / dt); i++) sc.step(dt);
+      return sc.bonds[bond('RG')];
+    };
+    expect(read(0.005) / read(0.02)).toBeCloseTo(1, 2);
   });
 });
 
