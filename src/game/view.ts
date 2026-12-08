@@ -132,7 +132,8 @@ export interface Frame {
   /**
    * What's being moved by a ghost (see Held.ghost in engine.ts), drawn as one where it would come to rest if let go,
    * with its stands, their bases `y` high; or, `ok` false, where it's held, red, since it can't be set down. The tool
-   * or scale itself is only for what it is (its kind, its valves and stopcocks, how many flasks ride on it): the ghost is a copy.
+   * or scale itself is only for what it is (its kind, its valves and stopcocks, how many flasks ride on it, and what
+   * a scale reads): the ghost is a copy.
    */
   ghost: { tool?: Tool; scale?: Scale; pose: Pose; ok: boolean; stands: readonly { s: Stand; y: number }[] } | null;
   /**
@@ -3453,6 +3454,9 @@ class GhostView {
     if (this.scale) {
       const { sc, v, flasks } = this.scale;
       sc.pose = g.pose;
+      // reading just what the scale itself does, with what's on it (see Scale.reading)
+      sc.tare = g.scale!.tare;
+      sc.load.splice(0, sc.load.length, ...g.scale!.load);
       v.update(false, null);
       flasks.forEach((fv, i) => {
         fv.f.pose = onScale(sc, g.scale!.load[i].dx, g.scale!.load[i].dz);
