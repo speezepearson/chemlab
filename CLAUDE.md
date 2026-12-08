@@ -266,7 +266,7 @@ The view is Three.js code with no unit tests, so verify drawing and interaction 
   `spoutAt` in `bodies.ts`), which count it; `spoutTip` is the bare tip. A tool comes with a shut one on each spout if
   its shape is `fitted` (the dispenser, the pipette, the big tank and the swell bulbs). A tool feeding several spouts from one tank throttles them by
   `throttle` in `tools.ts`. Built-in valves (`ToolShape.valves`) are only controls that share out or set something:
-  the splitter's and multiplexer's selectors, the heater's tap, dials, the station's faucet.
+  the splitter's and multiplexer's selectors, dials, the station's faucet.
 - **What's drawn is what's hit.** Every mesh a `ToolView` builds is registered as part of the tool for the crosshair's
   raycast, so empty space around it isn't. Register a mesh yourself only to make it a specific part (a tank, valve,
   spout or button: a spout's is its tip and the pipe that runs to it alone, which a stopcock in hand is aimed at, though

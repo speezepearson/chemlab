@@ -324,8 +324,8 @@ describe('valves', () => {
     expect(settleAngle('valve', undefined, 0.5)).toBeCloseTo(-Q / 2, 12);
     // (past a stop, it's worked out afresh, at the stop)
     expect(settleAngle('valve', Q, 1)).toBe(0);
-    // (the heater's tap's valve is a plain one)
-    const t = new Tool('heater', 0, undefined, [1]);
+    // (the station's faucet's valve is a plain one)
+    const t = new Tool('receptacle', 0, undefined, [1]);
     turnValve(t, 0, -Q / 4);
     expect(t.valves[0]).toBeCloseTo(0.75, 12);
     expect(valveAngle(t, 0)).toBeCloseTo(-Q / 4, 12);
@@ -335,7 +335,7 @@ describe('valves', () => {
   });
 
   it('shut a plain valve turned a quarter turn anticlockwise from open, and stop it there, and the same back', () => {
-    const t = new Tool('heater', 0, undefined, [1]);
+    const t = new Tool('receptacle', 0, undefined, [1]);
     turnValve(t, 0, -Q);
     expect(t.valves[0]).toBeCloseTo(0, 12);
     // no winding past the stop: the first bit back opens it
@@ -400,7 +400,8 @@ describe('valves', () => {
   it("tell a splitter's and a multiplexer's pointers from the plain valves", () => {
     expect(leverKind(new Tool('splitter', 0), 0)).toBe('split');
     expect(leverKind(new Tool('multiplexer', 0), 0)).toBe('join');
-    expect(leverKind(new Tool('heater', 0), 0)).toBe('valve');
+    expect(leverKind(new Tool('receptacle', 0), 0)).toBe('valve');
+    expect(leverKind(new Tool('heater', 0), 0)).toBe('dial');
   });
 });
 

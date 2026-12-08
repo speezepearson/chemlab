@@ -14,7 +14,7 @@ import { FLASK_R, tankMouth } from './bodies';
 import { loadVessel, saveVessel } from './save';
 import { TILES } from './surfaces';
 import {
-  DRIP_FLOW, SUMP_TIP, EXCHANGE_RATE, HEATER, HEATER_BOX, HEATER_CELLS, HEATER_TAPS, INLINE_TOOLS, UNIQUE_TOOLS, METER_DIGITS, heatBy, heaterCellX, meterText, wireTemperature, FUNNEL_CAP, FUNNEL_RATE, Hose, MAX_FLOW, PIPETTE_FLOW, BOND_KEYS, SPECTROSCOPE, bondShares, bondCounts, spectroscopeAt, spectroscopeTop, spectroscopeUnit, spectroscopeY, INSTRUMENT_TAU, SPECTROSCOPE_WINDOW, TUBE_CAP,
+  DRIP_FLOW, SUMP_TIP, EXCHANGE_RATE, HEATER, HEATER_BOX, HEATER_CELLS, INLINE_TOOLS, UNIQUE_TOOLS, METER_DIGITS, heatBy, heaterCellX, meterText, wireTemperature, FUNNEL_CAP, FUNNEL_RATE, Hose, MAX_FLOW, PIPETTE_FLOW, BOND_KEYS, SPECTROSCOPE, bondShares, bondCounts, spectroscopeAt, spectroscopeTop, spectroscopeUnit, spectroscopeY, INSTRUMENT_TAU, SPECTROSCOPE_WINDOW, TUBE_CAP,
   needleAt, STRIP, STRIP_FOOT, STRIP_RUN, footY, isDipper, stripInk, COLUMN, columnInk, wetness, leadOf, scorchAt, tankX, sieve, THERMOMETER, THERMOMETERS, isThermometer, type ThermometerKind, thermometerAt, BULB, BULB_BODY_CAP, BULB_NECK_CAP, neckShare, heightOf, INTAKE_CAP, REFERENCE_FLOW, CHANGEOVER, CHANGEOVER_S, CHANGEOVER_ALARM, changeoverAt, RESERVOIR_FILTER, SEPARATOR, STATION, gaugeSegments, SEPARATOR_PERFECT, SORTER, STATION_FUNNEL, SPACE_PER_ATOM, SEPARATOR_OUTLET, SEPARATOR_OUTLETS, SORTER_OUTLETS, SECTOR_ATOMS, TANK_CAP, Tool, counterflow, cupFillHeight, levelIn, spaceOf, tankDepth, tankPieces, SHAPES, type ToolKind, drip, dropRate, mouthBelow, throttle, sameMount, separate, composition, ringShare, LAMP, SCREEN, lampLight, type Mouth,
 } from './tools';
 
@@ -80,46 +80,38 @@ describe('pipette', () => {
 });
 
 describe('resistive heater', () => {
-  it("has its taps' spouts, and the end's, under the stretches they draw from", () => {
-    const sp = SHAPES.heater.spouts;
-    [...HEATER_TAPS, HEATER_CELLS - 1].forEach((c, j) => expect(heaterCellX(c)).toBeCloseTo(sp[j], 9));
+  it("has its one spout under the last stretch of its tube", () => {
+    expect(SHAPES.heater.spouts).toHaveLength(1);
+    expect(heaterCellX(HEATER_CELLS - 1)).toBeCloseTo(SHAPES.heater.spouts[0], 9);
   });
 
-  /** A heater fed a steady room-temperature stream of R for `t` sim seconds, catching what leaves each spout. */
-  function run(valves: number[], t = 3 * HEATER.transit, feed = 0.25 * CAP) {
-    const ht = new Tool('heater', 0, undefined, valves);
-    const out = ht.shape.spouts.map(() => new Vessel(Infinity));
+  /** A heater fed a steady room-temperature stream of R for `t` sim seconds, catching what leaves its spout. */
+  function run(dial: number, t = 3 * HEATER.transit, feed = 0.25 * CAP) {
+    const ht = new Tool('heater', 0, undefined, [dial]);
+    const out = new Vessel(Infinity);
     const src = filled(new Vessel(Infinity), R, CAP, 1);
     let fed = 0;
     for (let i = 0; i < t / 0.02; i++) {
       fed += ht.tanks[0].addFrom(src, feed * 0.02);
-      ht.step(0.02).forEach((p, k) => p && out[k].addFrom(p, volume(p), true));
+      const [p] = ht.step(0.02);
+      if (p) out.addFrom(p, volume(p), true);
     }
     return { ht, out, fed };
   }
-  /** Its end's spout comes after its tap's. */
-  const END = HEATER_TAPS.length;
-  const dial = (d: number, taps = [0]) => [...taps, d];
   const held = (ht: Tool) => [...ht.tanks, ...ht.tube].reduce((n, v) => n + v.N, 0);
 
-  it('has one tap and a dial, both starting at 0, and two spouts: its tap\'s and its end\'s', () => {
+  it('has just a dial, starting at 0, and one spout, its end\'s', () => {
     const ht = new Tool('heater', 0);
-    expect(END).toBe(1);
-    expect(ht.valves).toEqual([0, 0]);
-    expect(ht.shape.dial).toBe(1);
-    expect(ht.shape.spouts.length).toBe(2);
+    expect(ht.valves).toEqual([0]);
+    expect(ht.shape.dial).toBe(0);
+    expect(ht.shape.spouts.length).toBe(1);
     expect(ht.tube.length).toBe(HEATER_CELLS);
   });
 
-  it('is three grid cells along: its funnel, its tap\'s spout a cell on under the middle of its tube, and its end\'s another', () => {
+  it('is three grid cells along: its funnel, then two cells on, its spout', () => {
     const sh = SHAPES.heater;
     const x = tankX(sh.tanks[0]);
-    expect(sh.spouts).toEqual([x + CELL, x + 2 * CELL]);
-    expect(heaterCellX(HEATER_TAPS[0])).toBeCloseTo(sh.spouts[0]);
-    expect(heaterCellX(HEATER_CELLS - 1)).toBeCloseTo(sh.spouts[1]);
-    expect(sh.valves![0].x).toBe(sh.spouts[0]);
-    // the tap draws from the end of the tube's first half
-    expect(HEATER_TAPS[0] + 1).toBe(HEATER_CELLS / 2);
+    expect(sh.spouts).toEqual([x + 2 * CELL]);
     // its box is no more than those three cells and a little over, the dial's box within it
     expect(sh.box.x1 - sh.box.x0).toBeLessThan(3 * CELL);
     expect(HEATER_BOX.x1).toBeLessThan(sh.box.x1);
@@ -132,25 +124,24 @@ describe('resistive heater', () => {
     // the first of it gets out a little early, as the stretches mix; most takes about the transit
     let t = 0;
     let out = 0;
-    for (; out < CAP / 200 && t < 20; t += 0.02) out += ht.step(0.02)[END]?.N ?? 0;
+    for (; out < CAP / 200 && t < 20; t += 0.02) out += ht.step(0.02)[0]?.N ?? 0;
     expect(t).toBeGreaterThan(0.8 * HEATER.transit);
     expect(t).toBeLessThan(1.2 * HEATER.transit);
   });
 
-  it('loses nothing but traces, and with the tap shut lets it all out the end', () => {
-    const { ht, out, fed } = run(dial(0.5));
-    expect(out[0].N).toBe(0);
+  it('loses nothing but traces, letting it all out the end', () => {
+    const { ht, out, fed } = run(0.5);
     // transfer drops a trace left behind (see TRACE), as the front of the stream spreads along the tube
-    expect(1 - (out[END].N + held(ht)) / fed).toBeLessThan(1e-4);
+    expect(1 - (out.N + held(ht)) / fed).toBeLessThan(1e-4);
   });
 
   it("doesn't heat with the dial at 0", () => {
-    const { out } = run(dial(0));
-    expect(temperature(out[END])).toBeCloseTo(1, 6);
+    const { out } = run(0);
+    expect(temperature(out)).toBeCloseTo(1, 6);
   });
 
   it('heats more with the dial further up', () => {
-    const T = [0.2, 0.5, 0.8].map((d) => temperature(run(dial(d)).out[END]));
+    const T = [0.2, 0.5, 0.8].map((d) => temperature(run(d).out));
     expect(T[0]).toBeGreaterThan(1.05);
     expect(T[1]).toBeGreaterThan(T[0]);
     expect(T[2]).toBeGreaterThan(T[1]);
@@ -158,24 +149,13 @@ describe('resistive heater', () => {
     expect(T[2]).toBeLessThan(wireTemperature(0.8));
   });
 
-  it('heats fluid more the longer it has been along the tube, so the end runs hotter than the tap', () => {
-    const { out } = run(dial(0.5, [0.05]));
-    const T = out.map((v) => temperature(v));
-    expect(T[END]).toBeGreaterThan(T[0]);
-    // roughly as far toward the wire as its time in the tube says
+  it('heats fluid as far toward the wire as its time along the tube says', () => {
     const wire = wireTemperature(0.5);
-    HEATER_TAPS.forEach((c, k) => {
-      const share = 1 - Math.exp((-HEATER.rate * HEATER.transit * (c + 1)) / HEATER_CELLS);
-      const ratio = (T[k] - 1) / (wire - 1) / share;
-      expect(ratio).toBeGreaterThan(0.85);
-      expect(ratio).toBeLessThan(1.15);
-    });
-  });
-
-  it('lets everything out of a wide-open tap, so none goes further', () => {
-    const { out } = run(dial(0.5, [1]));
-    expect(out[0].N).toBeGreaterThan(0);
-    expect(out[END].N).toBe(0);
+    const T = temperature(run(0.5).out);
+    const share = 1 - Math.exp(-HEATER.rate * HEATER.transit);
+    const ratio = (T - 1) / (wire - 1) / share;
+    expect(ratio).toBeGreaterThan(0.85);
+    expect(ratio).toBeLessThan(1.15);
   });
 
   it('feeds its tube from its funnel in proportion to how high the fluid stands in it', () => {
@@ -2271,12 +2251,12 @@ describe('each spout as open as it is', () => {
     }
   });
 
-  it('slows a heater’s whole tube, feed and all, with its end’s spout partly open, and stops it with it shut', () => {
+  it('slows a heater’s whole tube, feed and all, with its spout partly open, and stops it with it shut', () => {
     const through = (c: number) => {
-      const ht = opened(new Tool('heater', 0, undefined, [0, 0]), [1, c]);
+      const ht = opened(new Tool('heater', 0, undefined, [0]), [c]);
       filled(ht.tanks[0], R, FUNNEL_CAP, 1);
       let out = 0;
-      for (let i = 0; i < 50; i++) out += ht.step(0.02)[1]?.N ?? 0;
+      for (let i = 0; i < 50; i++) out += ht.step(0.02)[0]?.N ?? 0;
       return { out, fed: FUNNEL_CAP - ht.tanks[0].N };
     };
     const full = through(1);

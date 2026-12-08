@@ -296,12 +296,12 @@ const IN_POD = { x: POD.x, z: POD.z, yaw: 0, pitch: -0.12 };
  */
 const SLEEP_SLICE_MS = 12;
 /**
- * The heater as older saves have it: with four spouts, three taps' and then its end's, and as many valves, a tap's
- * each and then its dial. `kept` are the two of each that it still has, in order: its middle tap, which drew from
- * where its one tap does now, and its last, which is its end's spout or its dial. A hose on either of those spouts
- * stays on it; one on either of the other two taps' is rolled up, and what hung from them is gone.
+ * How many spouts a heater had, as an older save has it, or 0 if it's as a heater is now: then it had taps along its
+ * tube before its end, each a spout with a valve (three, then one), and as many valves as spouts, a tap's each and
+ * then its dial. Of each it keeps only the last, its end's spout and its dial (see lastOf): a hose or a stopcock on
+ * the end's spout stays on it; one on a tap's is rolled up, or gone, and what hung from the taps is gone.
  */
-const OLD_HEATER = { spouts: 4, kept: [1, 3] };
+const oldHeater = (st: SaveState['tools'][number]): number => (st.kind === 'heater' && (st.valves?.length ?? 0) > 1 ? st.valves!.length : 0);
 /**
  * The tools that had flow valves of their own, before there were stopcocks (see Cock): for each spout, which of its
  * saved valves let it out. A save from then fits a stopcock on each of those spouts, set as that valve was, so that it
@@ -1031,15 +1031,20 @@ export class GameEngine {
       loadVessel(f, sf);
       return f;
     });
-    const longHeaters = new Set<number>();
+    // (an older save's heater's spouts, by its id: see oldHeater)
+    const longHeaters = new Map<number, number>();
     this.tools = s.tools
       .filter((st) => st.kind in SHAPES)
       .map((st) => {
-        // (an older save's heater had three taps, each with a spout, before its end's: see OLD_HEATER)
-        const long = (a: unknown[] | undefined) => st.kind === 'heater' && a?.length === OLD_HEATER.spouts;
-        const saved = (long(st.valves) ? OLD_HEATER.kept.map((j) => st.valves![j]) : st.valves) ?? [];
-        const drops = long(st.drops) ? OLD_HEATER.kept.map((j) => st.drops![j]) : st.drops;
-        if (long(st.valves) || long(st.drops)) longHeaters.add(st.id);
+        // (an older save's heater had taps before its end, each with a spout and a valve: see oldHeater)
+        const old = oldHeater(st);
+        const lastOf = <T>(a: T[] | undefined) => (old && a?.length === old ? [a[old - 1]] : a);
+        const saved = lastOf(st.valves) ?? [];
+        const drops = lastOf(st.drops);
+        if (old) {
+          longHeaters.set(st.id, old);
+          st = { ...st, cocks: lastOf(st.cocks), ends: lastOf(st.ends) };
+        }
         // (an older save's swell bulbs had a valve under each bulb before their dial, which is all they have now)
         const valves = st.kind === 'dilatometer' && saved.length === 3 ? [saved[2]] : SHAPES[st.kind].valves ? saved : [];
         const t = new Tool(st.kind, st.id, pose(fromFrac({ x: st.fx, y: st.fy }), st), valves);
@@ -1083,8 +1088,9 @@ export class GameEngine {
       if (!on || !sh.outlet) continue;
       const fa = Number.isInteger(on.faucet) ? faucetIndex(on.faucet!, fs.length) : null;
       const t = this.tools.find((u) => u.id === on.tool);
-      // (a hose on a spout of an older save's heater is on the spout that's become: its middle tap's, or its end's)
-      const spout = t && longHeaters.has(t.id) && Number.isInteger(on.spout) ? OLD_HEATER.kept.indexOf(on.spout!) : on.spout;
+      // (a hose on the end's spout of an older save's heater is on its one spout now; one on a tap's is rolled up)
+      const old = t && longHeaters.get(t.id);
+      const spout = old && Number.isInteger(on.spout) ? (on.spout === old - 1 ? 0 : -1) : on.spout;
       const mount: HoseMount | null =
         t && Number.isInteger(spout) && spout! >= 0 && spout! < t.shape.spouts.length ? { tool: t, spout: spout! }
         : fa !== null ? { faucet: fa }
@@ -4927,7 +4933,7 @@ function drains(t: Tool, k: number): boolean {
   if (t.kind === 'multiplexer') return t.open(0) > 0 && (k ? t.valves[0] > 0 : t.valves[0] < 1);
   // a dry column's bed drinks from its funnel, open or not
   if (t.kind === 'column') return t.soaked < 1 || t.open(0) > 0;
-  // (a heater's tube runs on whatever its spouts say)
+  // (a heater's tube runs on whatever its spout says)
   if (t.kind === 'heater') return true;
   // a tank lets out of its own spout, or one tank out of all of them, as far as any is open
   const S = t.shape.spouts.length;

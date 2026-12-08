@@ -516,14 +516,12 @@ export const INSTRUMENT = {
 
 /** How many stretches the heater's tube is cut into, each holding what passes through it as one mixed packet. */
 export const HEATER_CELLS = 24;
-/** The stretch of the heater's tube that its tap draws from: the end of its first half. */
-export const HEATER_TAPS = [11] as const;
 /**
  * How the resistive heater behaves, editable from the Chemistry panel:
  * - feed: how fast its funnel drains into its tube, in atoms per sim second (one flask a second);
  * - transit: how long fluid takes to run the length of the tube, in sim seconds, however much is in it;
  * - rate: how fast fluid in the tube heats toward the wire's temperature, per sim second: it closes
- *   1 − e^(−rate·t) of the gap in t seconds, so by default 53% by the tap, and 78% by the end;
+ *   1 − e^(−rate·t) of the gap in t seconds, so by default 78% by the end;
  * - maxT: the wire's temperature with the dial turned all the way up.
  */
 export const HEATER = { feed: MAX_FLOW, transit: 6, rate: 0.25, maxT: 100 };
@@ -534,8 +532,8 @@ export function restoreDefaultHeater(): void {
 }
 
 /**
- * The heater's tube, in local units: from x0 to x1 (cut into HEATER_CELLS equal stretches), centered at y, of radius r.
- * Its tap's stretch and its last are a cell apart (see CELL), the tap's a cell on from the funnel.
+ * The heater's tube, in local units: from x0 to x1 (cut into HEATER_CELLS equal stretches), centered at y, of radius r:
+ * from under its funnel to two cells (see CELL) on, where its last stretch is over its spout.
  */
 export const HEATER_TUBE = { x0: -CELL - 11.5 * (CELL / 12), x1: 0.5 * (CELL / 12), y: 48, r: 7 };
 /** The middle of stretch c of the heater's tube, in local units. */
@@ -1091,8 +1089,8 @@ export interface ToolShape {
    */
   neck?: { w: number; h: number; body: number; bodies: number[]; necks: number[]; inlet: { h: number; y: number } };
   /**
-   * Where its built-in controls are, one valve per entry: a splitter's or multiplexer's selector, the heater's tap's
-   * valve, the station's faucet's; or a dial (see dial). A tool has no flow valves of its own: what lets a spout out
+   * Where its built-in controls are, one valve per entry: a splitter's or multiplexer's selector, the station's
+   * faucet's; or a dial (see dial). A tool has no flow valves of its own: what lets a spout out
    * slower is a stopcock fitted on it (see Tool.cocks), and a spout with none is fully open.
    */
   valves?: Point[];
@@ -1230,17 +1228,16 @@ export const SHAPES: Record<ToolKind, ToolShape> = {
     box: { x0: -CELL - 26, x1: 3 * CELL + 6, y0: -6, y1: 106 },
   },
   heater: {
-    // a funnel over the left end of a tube (see HEATER_TUBE) with a wire down its middle; a tap halfway
-    // along it and its far end turning down are the spouts, and the dial on a box above its right end sets
-    // the wire's heat
+    // a funnel over the left end of a tube (see HEATER_TUBE) with a wire down its middle; its far end turning down is
+    // its one spout, and the dial on a box above its right end sets the wire's heat
     tanks: [{ name: 'funnel', x0: -2 * CELL - 22, x1: -2 * CELL + 22 }],
     tankH: 30,
     tankCap: FUNNEL_CAP,
     funnel: true,
-    valves: [...HEATER_TAPS.map((_, j) => ({ x: (j - 1) * CELL, y: 72 })), { x: (HEATER_BOX.x0 + HEATER_BOX.x1) / 2, y: 20 }],
-    dial: HEATER_TAPS.length,
-    // a cell apart, under the tap's stretch (see heaterCellX) and then the last
-    spouts: [-CELL, 0],
+    valves: [{ x: (HEATER_BOX.x0 + HEATER_BOX.x1) / 2, y: 20 }],
+    dial: 0,
+    // under the last stretch (see heaterCellX)
+    spouts: [0],
     spoutY: 92,
     box: { x0: -2 * CELL - 28, x1: 16, y0: -6, y1: 94 },
   },
@@ -1648,8 +1645,7 @@ export interface Cock {
  *   screens and off its end, each with a spout under it (see sieve).
  * - A **resistive heater** has a funnel draining (at HEATER.feed) into one end of a tube, which carries
  *   it to the other end in HEATER.transit and out a spout there, heating it all the way (see heatBy) with a
- *   wire whose temperature its dial sets (see wireTemperature). A tap halfway along the tube, a built-in valve over
- *   a spout, lets fluid out sooner, less heated.
+ *   wire whose temperature its dial sets (see wireTemperature).
  * - A **tank** is a dispenser holding a hundred flasks, drawn as big as a hundred flasks, with ten faint
  *   graduations across it; it comes with a stopcock fitted too.
  * - A **receptacle** is the station, built into the wall (see STATION): a funnel and the ship's
@@ -1692,8 +1688,7 @@ export class Tool {
   readonly tube: Vessel[];
   /**
    * Per built-in control (see ToolShape.valves): a splitter's selector, the share going right, and a multiplexer's,
-   * the share taken from the right, half by default; the heater's tap's valve, 0 (shut) to 1, and a dial, 0 to 1; the
-   * station's faucet's valve. Shut, or at 0, by default. A tool with none has none.
+   * the share taken from the right, half by default; a dial, 0 to 1; the station's faucet's valve, 0 (shut) to 1. Shut, or at 0, by default. A tool with none has none.
    */
   readonly valves: number[];
   /**
@@ -2320,22 +2315,20 @@ export class Tool {
 
   /**
    * A heater's step: each stretch of the tube passes h / (HEATER.transit / HEATER_CELLS) of itself on, the last
-   * out the end, and the funnel tops up the first; then each tap lets out what its valve allows from its
-   * stretch, and the wire heats what's left.
+   * out the end, and the funnel tops up the first; and the wire heats what's in it.
    */
   private heat(h: number): (Vessel | null)[] {
     const { tube, valves } = this;
     if (this.tanks[0].N <= 0 && tube.every((v) => v.N <= 0)) return this.none();
-    const packets = this.shape.spouts.map((_, j) => this.packet(j));
-    // the end's spout as far open as it is slows the whole tube, feed and all, so what goes through it is heated
-    // that much longer; and the tap's lets out that much of what its valve sends it
-    const end = this.open(HEATER_TAPS.length);
+    const packets = [this.packet(0)];
+    // its spout as far open as it is slows the whole tube, feed and all, so what goes through it is heated that much
+    // longer
+    const end = this.open(0);
     const on = Math.min(1, (h * HEATER_CELLS) / Math.max(1e-9, HEATER.transit)) * end;
     const last = tube.length - 1;
-    transfer(tube[last], packets[HEATER_TAPS.length], volume(tube[last]) * on);
+    transfer(tube[last], packets[0], volume(tube[last]) * on);
     for (let c = last - 1; c >= 0; c--) transfer(tube[c], tube[c + 1], volume(tube[c]) * on);
     transfer(this.tanks[0], tube[0], end * HEATER.feed * this.level(0) * h);
-    HEATER_TAPS.forEach((c, j) => transfer(tube[c], packets[j], this.open(j) * valves[j] * MAX_FLOW * h));
     const wireT = wireTemperature(valves[this.shape.dial!]);
     for (const v of tube) heatBy(v, wireT, h);
     this.out = packets.map((p) => (p.N > 0 ? p : null));

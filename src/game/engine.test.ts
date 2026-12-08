@@ -2181,35 +2181,43 @@ describe('the shadow lamp', () => {
   });
 });
 
-describe('a heater from when it had three taps', () => {
-  it("loads with its middle tap as its tap and its dial as its dial, its hoses on the spouts those became", () => {
-    const l = lab();
+describe('a heater from when it had taps', () => {
+  /** A save of the lab with a heater as it was saved when it had `taps` taps before its end, a hose on each spout. */
+  function withHeater(l: Lab, taps: number) {
     const s = JSON.parse(JSON.stringify(l.e.snapshot())) as SaveState;
     const none = { n: {}, Q: 0 };
     const drop = (n: number) => ({ n: { R: n }, Q: n });
+    const spouts = taps + 1;
+    const each = <T,>(f: (j: number) => T) => Array.from({ length: spouts }, (_, j) => f(j));
     s.tools.push({
-      kind: 'heater', id: 900, fx: 0.5, fy: 0.5, z: 750, valves: [0.1, 0.2, 0.3, 0.6], tanks: [none], drops: [drop(1), drop(2), drop(3), drop(4)],
+      kind: 'heater', id: 900, fx: 0.5, fy: 0.5, z: 750,
+      valves: [...each((j) => 0.1 * (j + 1)).slice(0, taps), 0.6], tanks: [none], drops: each((j) => drop(j + 1)),
+      cocks: each((j) => ({ valve: 0.2 + 0.1 * j })),
     } as unknown as SaveState['tools'][number]);
     const outlet = (x: number) => ({ x, y: 0.6, z: 750, yaw: 0, reach: 50 });
-    s.hoses.push(
-      { outlet: outlet(0.2), on: { tool: 900, spout: 0 } },
-      { outlet: outlet(0.3), on: { tool: 900, spout: 1 } },
-      { outlet: outlet(0.4), on: { tool: 900, spout: 2 } },
-      { outlet: outlet(0.5), on: { tool: 900, spout: 3 } },
-    );
-    l.e.restore(s, DEFAULT_PRESET);
-    const ht = l.in.tools.find((t) => t.kind === 'heater')!;
-    expect(ht.valves).toEqual([0.2, 0.6]);
-    expect(ht.drops.map((d) => d.N)).toEqual([2, 4]);
-    const hoses = (l.in as unknown as { hoses: { on: { tool?: Tool; spout?: number }; outlet: { x: number } }[] }).hoses.filter((h) => h.on.tool === ht);
-    expect(hoses.map((h) => h.on.spout)).toEqual([0, 1]);
-    expect(hoses[0].outlet.x).toBeLessThan(hoses[1].outlet.x);
-    // saved again and loaded, it's as it is now
-    l.e.restore(JSON.parse(JSON.stringify(l.e.snapshot())) as SaveState, DEFAULT_PRESET);
-    const again = l.in.tools.find((t) => t.kind === 'heater')!;
-    expect(again.valves).toEqual([0.2, 0.6]);
-    expect((l.in as unknown as { hoses: { on: { tool?: Tool; spout?: number } }[] }).hoses.filter((h) => h.on.tool === again).map((h) => h.on.spout)).toEqual([0, 1]);
-  });
+    s.hoses.push(...each((j) => ({ outlet: outlet(0.2 + 0.1 * j), on: { tool: 900, spout: j } })));
+    return s;
+  }
+  const hosesOn = (l: Lab, t: Tool) =>
+    (l.in as unknown as { hoses: { on: { tool?: Tool; spout?: number }; outlet: { x: number } }[] }).hoses.filter((h) => h.on.tool === t);
+
+  for (const taps of [3, 1])
+    it(`loads one from when it had ${taps}, keeping only its end's spout, with its hose, stopcock and drop, and its dial`, () => {
+      const l = lab();
+      l.e.restore(withHeater(l, taps), DEFAULT_PRESET);
+      const ht = l.in.tools.find((t) => t.kind === 'heater')!;
+      expect(ht.valves).toEqual([0.6]);
+      expect(ht.drops.map((d) => d.N)).toEqual([taps + 1]);
+      expect(ht.cocks.map((c) => c?.valve)).toEqual([expect.closeTo(0.2 + 0.1 * taps, 9)]);
+      const hoses = hosesOn(l, ht);
+      expect(hoses.map((h) => h.on.spout)).toEqual([0]);
+      expect(hoses[0].outlet.x).toBeCloseTo((0.2 + 0.1 * taps) * 1000, 6);
+      // saved again and loaded, it's as it is now
+      l.e.restore(JSON.parse(JSON.stringify(l.e.snapshot())) as SaveState, DEFAULT_PRESET);
+      const again = l.in.tools.find((t) => t.kind === 'heater')!;
+      expect(again.valves).toEqual([0.6]);
+      expect(hosesOn(l, again).map((h) => h.on.spout)).toEqual([0]);
+    });
 });
 
 describe('shadow paper, which is gone', () => {
@@ -2536,6 +2544,7 @@ describe('faucets’ valves', () => {
 
   it('turns only from a fresh press, not with both keys, and lets go when it leaves the aim', () => {
     const l = lab();
+    // (a heater's dial, halfway, straight up)
     const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
     const tap = faceOf(l, { t, k: 0 });
@@ -2555,7 +2564,7 @@ describe('faucets’ valves', () => {
     key(l, 'KeyE', true);
     l.in.move(0.2);
     const a = t.angles[0]!;
-    expect(a).toBeGreaterThan(-Math.PI / 4);
+    expect(a).toBeGreaterThan(0);
     key(l, 'KeyQ', true);
     l.in.move(0.2);
     expect(t.angles[0]).toBe(a);
@@ -2575,34 +2584,40 @@ describe('faucets’ valves', () => {
 
   it('opens a plain valve with E and shuts it with Q from either side, but turns any other clockwise with E as it’s seen, only to its stops', () => {
     const l = lab();
-    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
+    // (a dispenser's stopcock, halfway open)
+    const t = new Tool('dispenser', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 });
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
-    const tap = faceOf(l, { t, k: 0 });
-    l.in.target = { kind: 'tool', t, part: 'valve', k: 0, point: tap } as never;
+    const c = t.cocks[0]!;
+    c.valve = 0.5;
+    const v = { cock: { m: { tool: t, spout: 0 }, nozzle: false } };
+    const tap = faceOf(l, v);
+    l.in.target = { kind: 'tool', t, part: 'cock', k: 0, turns: true, point: tap } as never;
     // from in front, E opens it, clockwise as it's seen, and the arrow has E at its right
     lookAt(l, tap);
     expect(turnHintOf(l)!.mirror).toBe(false);
     hold(l, 'KeyE', 0.2);
-    const a = t.angles[0]!;
-    expect(t.valves[0]).toBeGreaterThan(0.5);
+    const a = c.angle!;
+    expect(c.valve).toBeGreaterThan(0.5);
     // from behind, E opens it too, anticlockwise as it's seen there, and the arrow has E at its left
-    const behind = () => l.e.debug({ x: tap.x, z: tap.z - 300, yaw: Math.PI, pitch: Math.atan2(tap.y - 620, 300), locked: true });
-    behind();
+    l.e.debug({ x: tap.x, z: tap.z - 300, yaw: Math.PI, pitch: Math.atan2(tap.y - 620, 300), locked: true });
     expect(turnHintOf(l)!.mirror).toBe(true);
     hold(l, 'KeyE', 0.1);
-    expect(t.angles[0]).toBeGreaterThan(a);
+    expect(c.angle).toBeGreaterThan(a);
     hold(l, 'KeyQ', 2);
-    expect(t.valves[0]).toBe(0);
-    // its dial turns clockwise with E as it's seen, only as far as its stop, however long E's held
-    const d = t.shape.dial!;
-    lookAt(l, faceOf(l, { t, k: d }));
-    l.in.target = { kind: 'tool', t, part: 'valve', k: d, point: tap } as never;
+    expect(c.valve).toBe(0);
+    // a heater's dial turns clockwise with E as it's seen, only as far as its stop, however long E's held
+    const ht = new Tool('heater', 98, { x: SPOT.x + 4 * CELL, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
+    (taps(l) as unknown as { tools: Tool[] }).tools.push(ht);
+    const d = ht.shape.dial!;
+    const dial = faceOf(l, { t: ht, k: d });
+    lookAt(l, dial);
+    l.in.target = { kind: 'tool', t: ht, part: 'valve', k: d, point: dial } as never;
     expect(turnHintOf(l)!.mirror).toBe(false);
     hold(l, 'KeyE', 4);
-    expect(t.valves[d]).toBe(1);
-    expect(t.angles[d]).toBeCloseTo(DIAL_STOP, 9);
+    expect(ht.valves[d]).toBe(1);
+    expect(ht.angles[d]).toBeCloseTo(DIAL_STOP, 9);
     hold(l, 'KeyQ', 0.1);
-    expect(t.valves[d]).toBeLessThan(1);
+    expect(ht.valves[d]).toBeLessThan(1);
   });
 
   it('turns a splitter’s pointer clockwise with E as it’s seen, from either side, and stops it at straight left and straight right', () => {
@@ -2704,32 +2719,35 @@ describe('faucets’ valves', () => {
 
   it('turns the one fewest degrees off, but the one the crosshair is on first; and keeps turning it till it leaves the aim', () => {
     const l = lab();
+    // a heater's dial, and a stopcock on its spout, halfway open
     const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
+    const c = (t.cocks[0] = { valve: 0.5 });
     const d = t.shape.dial!;
-    const [tap, dial] = [faceOf(l, { t, k: 0 }), faceOf(l, { t, k: d })];
+    const cock = { cock: { m: { tool: t, spout: 0 }, nozzle: false } };
+    const [tap, dial] = [faceOf(l, cock), faceOf(l, { t, k: d })];
     const between = (k: number) => ({ x: tap.x + k * (dial.x - tap.x), y: tap.y + k * (dial.y - tap.y), z: tap.z + k * (dial.z - tap.z) });
     // (with the aim wide enough to take in both)
     const was = AIM.deg;
     AIM.deg = AIM_DEG.max;
     l.in.target = null;
     lookAt(l, between(0.3));
-    expect(aimedValve(l)).toEqual({ t, k: 0 });
+    expect(aimedValve(l)).toEqual(cock);
     lookAt(l, between(0.7));
     expect(aimedValve(l)).toEqual({ t, k: d });
-    // the crosshair on the tap, though the dial is nearer
-    l.in.target = { kind: 'tool', t, part: 'valve', k: 0, point: tap } as never;
-    expect(aimedValve(l)).toEqual({ t, k: 0 });
-    // turning the tap, it goes on turning it as the dial comes nearer
+    // the crosshair on the stopcock's handwheel, though the dial is nearer
+    l.in.target = { kind: 'tool', t, part: 'cock', k: 0, turns: true, point: tap } as never;
+    expect(aimedValve(l)).toEqual(cock);
+    // turning the stopcock, it goes on turning it as the dial comes nearer
     l.in.target = null;
     lookAt(l, between(0.3));
     key(l, 'KeyE', true);
     l.in.move(0.2);
-    const a = t.angles[0]!;
+    const a = (c as { angle?: number }).angle!;
     const dialWas = t.valves[d];
     lookAt(l, between(0.7));
     l.in.move(0.2);
-    expect(t.angles[0]).toBeGreaterThan(a);
+    expect((c as { angle?: number }).angle).toBeGreaterThan(a);
     expect(t.valves[d]).toBe(dialWas);
     AIM.deg = was;
     // and out of the aim, it's let go of
