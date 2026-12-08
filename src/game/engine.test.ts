@@ -1350,6 +1350,36 @@ describe('E', () => {
   });
 });
 
+describe('X', () => {
+  const X = (l: Lab) => (l.in as unknown as { keyX(): void }).keyX();
+  const flasks = (l: Lab) => (l.in as unknown as { flasks: Flask[] }).flasks;
+
+  it('empties a flask in hand with anything in it, and only once it’s empty puts it away', () => {
+    const l = lab();
+    holdAt(l, 'flask', { x: SPOT.x, y: LIFT + 160, z: SPOT.z, yaw: 0 });
+    const f = l.in.held!.f!;
+    f.setMolecules(singleOf('G'), 0.5 * CAP);
+    X(l);
+    expect(f.N).toBe(0);
+    expect(f.Q).toBe(0);
+    expect(l.in.held?.f).toBe(f);
+    expect(flasks(l)).toContain(f);
+    X(l);
+    expect(l.in.held).toBeNull();
+    expect(flasks(l)).not.toContain(f);
+  });
+
+  it('puts away anything else in hand at once', () => {
+    const l = lab();
+    holdAt(l, 'pipette', { x: SPOT.x, y: LIFT + 160, z: SPOT.z, yaw: 0 });
+    const t = l.in.held!.t!;
+    t.tanks[0].setMolecules(singleOf('G'), 100);
+    X(l);
+    expect(l.in.held).toBeNull();
+    expect(l.in.tools).not.toContain(t);
+  });
+});
+
 describe('E’s hint', () => {
   it('shows over the mouth a flask in hand would be poured into, but not while it pours, nor for an empty one', () => {
     const l = lab();

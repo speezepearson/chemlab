@@ -1441,6 +1441,17 @@ export class GameEngine {
     this.commit();
   }
 
+  /**
+   * X: put away what's held (see putAway); but a flask with anything in it is emptied instead, down the drain, all at
+   * once, and only put away by X once it's empty. Its fluid is no part of the arrangement, so that's no step to undo.
+   */
+  private keyX(): void {
+    if (this.dozing()) return;
+    const h = this.held;
+    if (h?.kind === 'flask' && h.f.N > 0) transfer(h.f, null, volume(h.f));
+    else this.putAway();
+  }
+
   private say(text: string): void {
     this.flash = { text, until: performance.now() + NOTE_MS };
   }
@@ -1850,7 +1861,7 @@ export class GameEngine {
         e.preventDefault();
       }
       if (e.code === 'KeyX') {
-        this.putAway();
+        this.keyX();
         e.preventDefault();
       }
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -4413,6 +4424,7 @@ export class GameEngine {
       add(['Wheel'], 'hold it nearer or further');
       if (h.kind !== 'cock') add(['Alt'], 'hold to set it down just as it’s held');
       if (h.kind === 'hose') add(['X'], 'roll the hose back up');
+      else if (h.kind === 'flask' && h.f.N > 0) add(['X'], 'empty it');
       else if (!(h.kind === 'tool' && UNIQUE_TOOLS.includes(h.t.kind))) add(['X'], 'put it back in the cabinet');
       add(['Q'], !h.from ? (h.kind === 'hose' ? 'roll the hose back up' : 'put it back in the cabinet') : h.ghost ? 'leave it where it is' : 'put it back');
     } else {
