@@ -722,57 +722,43 @@ export const valveFaceZ = (t: Tool, k: number) => (k === t.shape.dial ? dialZ(t)
 
 /**
  * How a valve turns (see valveAt): a plain valve's handwheel, a splitter's, a multiplexer's (which turns as a splitter's
- * does, and differs only in where it rests, see angleOf), or a dial.
+ * does, but round the top rather than the bottom, see stops), or a dial.
  */
 export type LeverKind = 'valve' | 'split' | 'join' | 'dial';
-
-/**
- * How far either way from square to its pipe a plain valve's bar can be and the valve still be shut: 10°. So it
- * needn't be turned exactly square to stop every last drop, and beyond that it opens evenly, to fully open within
- * VALVE_OPEN of along the pipe (see valveAt).
- */
-export const VALVE_SHUT = Math.PI / 18;
-/**
- * How far either way from along its pipe a plain valve's bar can be and the valve still be fully open: 10°, as
- * VALVE_SHUT is for shut, so it needn't be turned exactly upright to let everything through.
- */
-export const VALVE_OPEN = Math.PI / 18;
 
 /** How far either way from straight up a dial turns, to its stops (see valveAt). */
 export const DIAL_STOP = 0.75 * Math.PI;
 
 /**
- * What a valve at angle `a` (radians clockwise from straight up, as seen from in front) is set to. A plain valve's bar
- * runs across its handwheel: along the pipe (upright), or within VALVE_OPEN of that, it's fully open (1), square to it,
- * or within VALVE_SHUT of that, shut (0), and partly open in between, evenly from where it stops being shut to where
- * it's fully open, so it opens and shuts twice a turn. A splitter's or multiplexer's handwheel has a pointer instead: straight
- * left sends everything left (0), straight up half each way, straight right everything right (1), straight down half
- * each way again, and on round to the left. Both turn all the way round. A dial turns clockwise from down-left (0) to
- * down-right (1), and no further (see sweep).
+ * The angles a valve turns between, from its stop at its lowest setting to its stop at its highest (radians clockwise
+ * from straight up, as seen from in front; see valveAt): a plain valve's bar a quarter turn, from square to its pipe
+ * (shut, a quarter turn anticlockwise of upright) to along it (fully open); a splitter's pointer half a turn round the
+ * bottom, from straight left (everything left) through straight down to straight right, toward the fork under it; a
+ * multiplexer's half a turn round the top, from straight left through straight up to straight right, toward the
+ * funnels joining over it; a dial three quarters of a turn round the top, from down-left to down-right.
  */
-export function valveAt(kind: LeverKind, a: number): number {
-  const turn = 2 * Math.PI;
-  if (kind === 'dial') return Math.max(0, Math.min(1, (a + DIAL_STOP) / (2 * DIAL_STOP)));
-  if (kind === 'valve') {
-    // how far its bar is from square to the pipe, up to a quarter turn
-    const off = Math.abs(Math.PI / 2 - (((a % Math.PI) + Math.PI) % Math.PI));
-    return Math.max(0, Math.min(1, (off - VALVE_SHUT) / (Math.PI / 2 - VALVE_SHUT - VALVE_OPEN)));
-  }
-  return 1 - Math.abs((((a + Math.PI / 2) % turn) + turn) % turn - Math.PI) / Math.PI;
+export function stops(kind: LeverKind): readonly [number, number] {
+  const Q = Math.PI / 2;
+  return kind === 'dial' ? [-DIAL_STOP, DIAL_STOP] : kind === 'valve' ? [-Q, 0] : kind === 'split' ? [-3 * Q, -Q] : [-Q, Q];
 }
 
 /**
- * Where a valve set to `v` is drawn, when nothing says otherwise (see valveAngle): a plain valve's bar a quarter turn
- * clockwise from upright when shut, square to its pipe, upright when fully open, and as far between as says `v` when
- * it's partly open (see VALVE_SHUT and VALVE_OPEN); a splitter's pointer on the lower half (left for 0, right for 1), toward the fork
- * under it, so straight down for an even split; a multiplexer's on the upper half, toward the funnels joining over it;
- * a dial on its arc.
+ * What a valve at angle `a` (radians clockwise from straight up, as seen from in front) is set to: evenly from 0 at one
+ * of its stops to 1 at the other (see stops), so a plain valve opens evenly as its bar comes round from square to its
+ * pipe to along it, and a splitter's or multiplexer's pointer sends evenly more right, from all left at straight left
+ * to all right at straight right, half each way straight down or up. An angle past a stop is as good as at it.
  */
+export function valveAt(kind: LeverKind, a: number): number {
+  const [lo, hi] = stops(kind);
+  const v = Math.max(0, Math.min(1, (a - lo) / (hi - lo)));
+  // (a splitter's pointer comes round the bottom anticlockwise as it goes from left to right)
+  return kind === 'split' ? 1 - v : v;
+}
+
+/** Where a valve set to `v` is drawn, when nothing says otherwise (see valveAngle): as far between its stops as `v` says. */
 export function angleOf(kind: LeverKind, v: number): number {
-  if (kind === 'dial') return -DIAL_STOP + 2 * DIAL_STOP * v;
-  if (kind === 'split') return (1.5 - v) * Math.PI;
-  if (kind === 'join') return (v - 0.5) * Math.PI;
-  return v <= 0 ? Math.PI / 2 : v >= 1 ? 0 : VALVE_OPEN + (1 - v) * (Math.PI / 2 - VALVE_SHUT - VALVE_OPEN);
+  const [lo, hi] = stops(kind);
+  return lo + (hi - lo) * (kind === 'split' ? 1 - v : v);
 }
 
 /**
@@ -781,12 +767,14 @@ export function angleOf(kind: LeverKind, v: number): number {
  * (see angleOf). This is the one place an angle is worked out from a setting.
  */
 export function settleAngle(kind: LeverKind, a: number | undefined, v: number): number {
-  return a !== undefined && Math.abs(valveAt(kind, a) - v) < 1e-9 ? a : angleOf(kind, v);
+  const [lo, hi] = stops(kind);
+  return a !== undefined && a >= lo && a <= hi && Math.abs(valveAt(kind, a) - v) < 1e-9 ? a : angleOf(kind, v);
 }
 
-/** A valve at angle `a` turned by `d` (clockwise): as far as that, all the way round, but a dial only to its stops. */
+/** A valve at angle `a` turned by `d` (clockwise), as far as that, but only to its stops (see stops). */
 export function sweep(kind: LeverKind, a: number, d: number): number {
-  return kind === 'dial' ? Math.max(-DIAL_STOP, Math.min(DIAL_STOP, a + d)) : a + d;
+  const [lo, hi] = stops(kind);
+  return Math.max(lo, Math.min(hi, a + d));
 }
 
 /** How valve k of tool t turns (see valveAt). */

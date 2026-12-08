@@ -142,10 +142,11 @@ export interface Frame {
   loose: { cock: Cock; pose: Pose; ok: boolean | null } | null;
   /**
    * The arrow of Q and E over the top of the handwheel or dial they'd turn (see turnHint): its valve's middle, just in
-   * front of its face; the way it faces, toward the eyes; how far out from the middle its arc runs; and whether Q's
-   * side (−1) or E's (1) is lit, for the key held, or neither (0).
+   * front of its face; the way it faces, toward the eyes; how far out from the middle its arc runs; whether Q's
+   * side (−1) or E's (1) is lit, for the key held, or neither (0); and whether E turns it anticlockwise as it's seen,
+   * so that E's end is the left one (`mirror`), as a plain valve's is seen from behind.
    */
-  turnHint: { at: Vec3; yaw: number; r: number; lit: number } | null;
+  turnHint: { at: Vec3; yaw: number; r: number; lit: number; mirror: boolean } | null;
   /**
    * Where C's hint goes (see hoseHint): the outlet C would take hold of a hose by, a spout's or a set-down nozzle's,
    * which its picture hangs from; or (`stand`) where C would set down the nozzle in hand, which its picture stands on.
@@ -5737,7 +5738,7 @@ function keyLetter(c: CanvasRenderingContext2D, k: string, x: number, y: number,
 /**
  * The arrow of Q and E over the top of the handwheel or dial they'd turn (see Frame.turnHint), as a KeyHint: a
  * double-headed arrow curving round its rim from about 11 o'clock to 1 o'clock, a little outside it, with Q at its
- * left end and E at its right, all in the handwheel's own face, upright as it's seen, light with a dark edge so it
+ * left end and E at its right (or, mirrored, the other way round), all in the handwheel's own face, upright as it's seen, light with a dark edge so it
  * reads on anything (even a stopcock's collar, right over its handwheel), the side of the key held lit and the other
  * faint. Its picture is in units of the radius its arc runs at, from the valve's middle: the arc's ends `ends` radians
  * either side of straight up, its line `line` wide with an edge `edge` round it, its arrowheads `head` long, and its
@@ -5748,7 +5749,10 @@ const TURN_ARROW = { ends: Math.PI / 6, line: 0.09, edge: 0.05, head: 0.22, lett
 function turnHint(scene: THREE.Scene): KeyHint {
   const L = TURN_ARROW;
   const ink = (side: number, lit: number) => (lit === side ? HINT_INK.lit : HINT_INK.light);
-  return new KeyHint(scene, { x0: -1.32, x1: 1.32, y0: 0.4, y1: 1.32, px: 220, cap: 0.3 }, (c, lit) => {
+  return new KeyHint(scene, { x0: -1.32, x1: 1.32, y0: 0.4, y1: 1.32, px: 220, cap: 0.3 }, (c, state) => {
+    // (mirrored, Q's at the right end and E's at the left: see Frame.turnHint)
+    const mirror = state > 1.5;
+    const lit = mirror ? -(state - 3) : state;
     const at = (a: number, r = 1) => [r * Math.sin(a), r * Math.cos(a)] as const;
     const back = L.head * 0.85;
     // the arc, short of its ends, and each end's arrowhead, its tip on the arc a little past the end
@@ -5782,7 +5786,7 @@ function turnHint(scene: THREE.Scene): KeyHint {
       c.stroke();
       c.fill();
       const [x, y] = at(side * L.ends);
-      keyLetter(c, side < 0 ? 'Q' : 'E', x + side * L.letter, y - 0.04, 0.3, ink(side, lit), L.edge);
+      keyLetter(c, side < 0 !== mirror ? 'Q' : 'E', x + side * L.letter, y - 0.04, 0.3, ink(side, lit), L.edge);
     }
     c.globalAlpha = 1;
   });
@@ -6279,7 +6283,8 @@ export class View {
   private updateHints(fr: Frame): void {
     const cssH = this.renderer.domElement.clientHeight;
     const t = fr.turnHint;
-    if (t) this.turnHint.show(t.at, t.yaw, t.r, t.lit, this.camera, cssH);
+    // (its state: which side's lit, and, mirrored, which way round it is)
+    if (t) this.turnHint.show(t.at, t.yaw, t.r, t.lit + (t.mirror ? 3 : 0), this.camera, cssH);
     else this.turnHint.hide();
     const h = fr.hoseHint;
     const eye = this.camera.position;

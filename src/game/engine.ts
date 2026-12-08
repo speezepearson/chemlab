@@ -4,7 +4,7 @@ import { NS, SPECIES, TARGET } from '../chem/species';
 import { AIRLOCK, BLINDED_S, POD, RISE_S, SETTLE_S, WAKE_S, airlockBoxes, ease, inPod, outOfAirlock, type Wake } from './airlock';
 import { hushAlarms } from './ambience';
 import {
-  COCK_EXTENT, COCK_WHEEL_Z, FLASK_CENTER, FLASK_LIP, NEAR, NEAR_STEP, NOZZLE_H, NOZZLE_REACH, PLATFORM_REACH, STAND_MAX, STOPCOCK, cockBox, settleAngle, sweep, turnValve, valveAt, valveFaceZ, valveLocal, VALVE_WHEEL, DIAL_REACH, bathAt, dipPoses, dippedIn, footAt, flaskBox, flaskFluid,
+  COCK_EXTENT, COCK_WHEEL_Z, leverKind, FLASK_CENTER, FLASK_LIP, NEAR, NEAR_STEP, NOZZLE_H, NOZZLE_REACH, PLATFORM_REACH, STAND_MAX, STOPCOCK, cockBox, settleAngle, sweep, turnValve, valveAt, valveFaceZ, valveLocal, VALVE_WHEEL, DIAL_REACH, bathAt, dipPoses, dippedIn, footAt, flaskBox, flaskFluid,
   FLASK_CATCH, flaskLip, flaskMouth, nozzleBox, paperMouth, tankFluid, docked, magnetShift, nozzleMounts, nozzleStand, onScale, onTool, platformSpot, scaleBox, scaleCenter, snapReach, spoutAt, standBase,
   spoutTip, tankMouth, tankNoteY, toolBox, toolCenter, toolStands, type Magnets, type NozzleMount, type Stand,
 } from './bodies';
@@ -461,7 +461,7 @@ export class GameEngine {
   private using = false;
   /**
    * A valve being turned with Q and E (a tool's handwheel or dial, a stopcock's, or a faucet's; see stepTurn): which way
-   * it's turning, as the keys held say (1 clockwise as seen, −1 anticlockwise, 0 neither), and for how many real
+   * it's turning, as the keys held say (1 for E, −1 for Q, 0 neither, see stepTurn), and for how many real
    * seconds it has been turning that way, for its speed (see TURN_RATE).
    */
   private turning: (ValveRef & { dir: number; for: number }) | null = null;
@@ -2025,8 +2025,18 @@ export class GameEngine {
   }
 
   /**
-   * Turn the valve being turned for `dt` real seconds (it's the player's own doing, like walking): clockwise as she
-   * sees it while E's held, anticlockwise while Q is, and not at all while both are, at TURN_RATE, from slow when
+   * Whether a valve opens and shuts (a tool's plain valve, a stopcock, a faucet's): E opens it and Q shuts it, from
+   * whichever side it's seen. Any other (a splitter's, a multiplexer's, a dial) E turns clockwise as she sees it, and
+   * Q anticlockwise.
+   */
+  private static opens(v: ValveRef): boolean {
+    return !('t' in v) || leverKind(v.t, v.k) === 'valve';
+  }
+
+  /**
+   * Turn the valve being turned for `dt` real seconds (it's the player's own doing, like walking): open while E's
+   * held, shut while Q is, if it's a plain valve, or else clockwise as she sees it while E's held, anticlockwise while
+   * Q is (see opens), only as far as its stops (see sweep), and not at all while both are, at TURN_RATE, from slow when
    * the key was pressed (or the other let go) to fast. It stays the one turned while it's within the aim, though
    * another come nearer the crosshair, and it's let go of once neither key is held, or it's out of the aim (see aimOff),
    * or something comes into her hand.
@@ -2049,10 +2059,11 @@ export class GameEngine {
     const gone = (t: number) => (t < ramp ? from * t + ((to - from) * t * t) / (2 * ramp) : (from + to) * (ramp / 2) + to * (t - ramp));
     const by = gone(tr.for + dt) - gone(tr.for);
     tr.for += dt;
-    this.turnBy(tr, dir * (this.valveFace(tr).front ? by : -by));
+    // (a plain valve opens turned clockwise as it's seen from in front, see stops)
+    this.turnBy(tr, dir * (GameEngine.opens(tr) || this.valveFace(tr).front ? by : -by));
   }
 
-  /** Turn a valve by `by` radians, clockwise as seen from in front (see sweep), a dial only as far as its stops. */
+  /** Turn a valve by `by` radians, clockwise as seen from in front, only as far as its stops (see sweep). */
   private turnBy(v: ValveRef, by: number): void {
     if ('t' in v) turnValve(v.t, v.k, by);
     else if ('cock' in v) {
@@ -2110,7 +2121,8 @@ export class GameEngine {
     const q = this.keys.has('KeyQ');
     const e = this.keys.has('KeyE');
     const lit = !this.turning || q === e ? 0 : e ? 1 : -1;
-    return { at: f.at, yaw: f.front ? f.yaw : f.yaw + Math.PI, r: f.r + TURN_HINT_GAP, lit };
+    // (a plain valve seen from behind turns the other way as it's seen, see opens)
+    return { at: f.at, yaw: f.front ? f.yaw : f.yaw + Math.PI, r: f.r + TURN_HINT_GAP, lit, mirror: !f.front && GameEngine.opens(v) };
   }
 
   /**
@@ -4405,7 +4417,8 @@ export class GameEngine {
       add(['Q'], !h.from ? (h.kind === 'hose' ? 'roll the hose back up' : 'put it back in the cabinet') : h.ghost ? 'leave it where it is' : 'put it back');
     } else {
       const v = this.turning ?? this.aimedValve();
-      if (v) add(['Q, E'], `hold to turn the ${'cock' in v ? 'stopcock' : 't' in v && v.k === v.t.shape.dial ? 'dial' : 'valve'}`);
+      const what = v && ('cock' in v ? 'stopcock' : 't' in v && v.k === v.t.shape.dial ? 'dial' : 'valve');
+      if (v) add(['Q, E'], GameEngine.opens(v) ? `hold to shut or open the ${what}` : `hold to turn the ${what}`);
       add([WHEEL_KEYS.join(', ')], 'hold to grab equipment');
     }
     if (p?.kind === 'alarm') add(['LMB'], this.alarmsOff ? 'let the alarms sound again' : 'silence the alarms');

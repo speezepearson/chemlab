@@ -2444,35 +2444,38 @@ describe('faucets’ valves', () => {
     }
     expect(taps(l).history.canUndo).toBe(false);
     expect(fa.valve).toBe(0);
-    // a tap of E turns it clockwise a few degrees: still shut (see VALVE_SHUT)
+    // a tap of E opens it a few degrees, from press to let go one step to undo
     const shut = settleAngle('valve', fa.angle, fa.valve);
     hold(l, 'KeyE', 0.1);
     const tap = fa.angle! - shut;
     expect(tap).toBeGreaterThan((1 * Math.PI) / 180);
     expect(tap).toBeLessThan((8 * Math.PI) / 180);
-    expect(fa.valve).toBe(0);
+    expect(fa.valve).toBeCloseTo(tap / (Math.PI / 2), 9);
     expect(turning(l)).toBeNull();
-    // (so it's no step to undo: its setting's as it was)
-    expect(taps(l).history.canUndo).toBe(false);
-    // held, it opens, from press to let go one step to undo
-    const tapped = fa.angle!;
-    hold(l, 'KeyE', 0.5);
-    const first = fa.angle! - tapped;
-    expect(fa.valve).toBeGreaterThan(0);
     expect(taps(l).history.canUndo).toBe(true);
     l.e.undo();
     expect(fa.valve).toBe(0);
     expect(taps(l).history.canUndo).toBe(false);
     l.e.undo(true);
     expect(fa.valve).toBeGreaterThan(0);
-    // and it speeds up as it's held: held a second, it turns more than twice as far as held half of one
-    const mid = fa.angle!;
-    hold(l, 'KeyE', 1);
-    expect(fa.angle! - mid).toBeGreaterThan(2 * first);
+    // Q held shuts it, and stops it there, shut, however long it's held
+    hold(l, 'KeyQ', 1);
+    expect(fa.valve).toBe(0);
+    expect(fa.angle).toBeCloseTo(-Math.PI / 2, 12);
+    // and it speeds up as it's held: held half a second, it turns more than twice as far as held a quarter of one
+    hold(l, 'KeyE', 0.25);
+    const first = fa.angle! + Math.PI / 2;
+    hold(l, 'KeyQ', 1);
+    hold(l, 'KeyE', 0.5);
+    expect(fa.angle! + Math.PI / 2).toBeGreaterThan(2 * first);
+    // E held opens it all the way, a quarter turn, and stops it there
+    hold(l, 'KeyE', 2);
+    expect(fa.valve).toBe(1);
+    expect(fa.angle).toBe(0);
     // Q turns it back the other way
-    const was = fa.angle!;
     hold(l, 'KeyQ', 0.3);
-    expect(fa.angle!).toBeLessThan(was);
+    expect(fa.angle!).toBeLessThan(0);
+    expect(fa.valve).toBeLessThan(1);
   });
 
   /** Where valve v's face is, to look at (see the engine's valveFace). */
@@ -2485,7 +2488,7 @@ describe('faucets’ valves', () => {
 
   it('turns only from a fresh press, not with both keys, and lets go when it leaves the aim', () => {
     const l = lab();
-    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [1]);
+    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
     const tap = faceOf(l, { t, k: 0 });
     // looking well away from it, E does nothing
@@ -2498,13 +2501,13 @@ describe('faucets’ valves', () => {
     lookAt(l, tap);
     l.in.target = { kind: 'tool', t, part: 'valve', k: 0, point: tap } as never;
     l.in.move(0.1);
-    expect(t.valves[0]).toBe(1);
+    expect(t.valves[0]).toBe(0.5);
     key(l, 'KeyE', false);
     // pressed afresh, it does; with Q down too, it stops
     key(l, 'KeyE', true);
     l.in.move(0.2);
     const a = t.angles[0]!;
-    expect(a).toBeGreaterThan(0);
+    expect(a).toBeGreaterThan(-Math.PI / 4);
     key(l, 'KeyQ', true);
     l.in.move(0.2);
     expect(t.angles[0]).toBe(a);
@@ -2519,30 +2522,63 @@ describe('faucets’ valves', () => {
     key(l, 'KeyQ', false);
   });
 
-  it('turns clockwise with E as it’s seen, even from behind, and a dial only to its stops', () => {
+  /** The arrow of Q and E the engine would draw (see the engine's turnHint). */
+  const turnHintOf = (l: Lab) => (l.in as unknown as { turnHint(): { mirror: boolean } | null }).turnHint();
+
+  it('opens a plain valve with E and shuts it with Q from either side, but turns any other clockwise with E as it’s seen, only to its stops', () => {
     const l = lab();
-    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [1]);
+    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
     const tap = faceOf(l, { t, k: 0 });
     l.in.target = { kind: 'tool', t, part: 'valve', k: 0, point: tap } as never;
-    // from in front, clockwise is its own clockwise
+    // from in front, E opens it, clockwise as it's seen, and the arrow has E at its right
     lookAt(l, tap);
+    expect(turnHintOf(l)!.mirror).toBe(false);
     hold(l, 'KeyE', 0.2);
     const a = t.angles[0]!;
-    expect(a).toBeGreaterThan(0);
-    // from behind, it's the other way round
-    l.e.debug({ x: tap.x, z: tap.z - 300, yaw: Math.PI, pitch: Math.atan2(tap.y - 620, 300), locked: true });
-    hold(l, 'KeyE', 0.2);
-    expect(t.angles[0]).toBeCloseTo(0, 9);
-    // its dial turns only as far as its stop, however long E's held
+    expect(t.valves[0]).toBeGreaterThan(0.5);
+    // from behind, E opens it too, anticlockwise as it's seen there, and the arrow has E at its left
+    const behind = () => l.e.debug({ x: tap.x, z: tap.z - 300, yaw: Math.PI, pitch: Math.atan2(tap.y - 620, 300), locked: true });
+    behind();
+    expect(turnHintOf(l)!.mirror).toBe(true);
+    hold(l, 'KeyE', 0.1);
+    expect(t.angles[0]).toBeGreaterThan(a);
+    hold(l, 'KeyQ', 2);
+    expect(t.valves[0]).toBe(0);
+    // its dial turns clockwise with E as it's seen, only as far as its stop, however long E's held
     const d = t.shape.dial!;
     lookAt(l, faceOf(l, { t, k: d }));
     l.in.target = { kind: 'tool', t, part: 'valve', k: d, point: tap } as never;
+    expect(turnHintOf(l)!.mirror).toBe(false);
     hold(l, 'KeyE', 4);
     expect(t.valves[d]).toBe(1);
     expect(t.angles[d]).toBeCloseTo(DIAL_STOP, 9);
     hold(l, 'KeyQ', 0.1);
     expect(t.valves[d]).toBeLessThan(1);
+  });
+
+  it('turns a splitter’s pointer clockwise with E as it’s seen, from either side, and stops it at straight left and straight right', () => {
+    const l = lab();
+    const t = new Tool('splitter', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 });
+    (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
+    const at = faceOf(l, { t, k: 0 });
+    l.in.target = { kind: 'tool', t, part: 'valve', k: 0, point: at } as never;
+    lookAt(l, at);
+    expect(t.valves[0]).toBe(0.5);
+    // (clockwise from straight down, its pointer comes round toward the left)
+    hold(l, 'KeyE', 0.2);
+    expect(t.valves[0]).toBeLessThan(0.5);
+    hold(l, 'KeyE', 3);
+    expect(t.valves[0]).toBe(0);
+    hold(l, 'KeyQ', 3);
+    expect(t.valves[0]).toBe(1);
+    // from behind, E turns it the other way round, as it's seen from in front
+    l.e.debug({ x: at.x, z: at.z - 300, yaw: Math.PI, pitch: Math.atan2(at.y - 620, 300), locked: true });
+    expect(turnHintOf(l)!.mirror).toBe(false);
+    hold(l, 'KeyE', 0.2);
+    expect(t.valves[0]).toBe(1);
+    hold(l, 'KeyQ', 0.2);
+    expect(t.valves[0]).toBeLessThan(1);
   });
 
   it('turns a stopcock by its handwheel just as a plain valve: E opens it, Q shuts it again, each one step to undo', () => {
@@ -2562,7 +2598,7 @@ describe('faucets’ valves', () => {
     expect(c.valve).toBeGreaterThan(0.5);
     const open = c.valve;
     // and Q, back shut
-    hold(l, 'KeyQ', 0.5);
+    hold(l, 'KeyQ', 0.6);
     expect(c.valve).toBe(0);
     expect(t.cocks[0]).toBe(c);
     l.e.undo();
@@ -2620,7 +2656,7 @@ describe('faucets’ valves', () => {
 
   it('turns the one fewest degrees off, but the one the crosshair is on first; and keeps turning it till it leaves the aim', () => {
     const l = lab();
-    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [1]);
+    const t = new Tool('heater', 99, { x: SPOT.x, y: LIFT + 400, z: SPOT.z, yaw: 0 }, [0.5]);
     (taps(l) as unknown as { tools: Tool[] }).tools.push(t);
     const d = t.shape.dial!;
     const [tap, dial] = [faceOf(l, { t, k: 0 }), faceOf(l, { t, k: d })];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FLASK_R, MAGNET, NOZZLE_REACH, PLATFORM_REACH, magnetShift, STAND_BASE, angleOf, settleAngle, turnValve, valveAt, valveAngle, leverKind, VALVE_SHUT, VALVE_OPEN, DIAL_STOP, bathAt, footAt, dipPoses, DIP_FLOOR, DIP_HOVER, STRIP_FLOOR, STRIP_STOOD, flaskBox, flaskFluid, flaskLip, flaskMouth, tankFluid,
+  FLASK_R, MAGNET, NOZZLE_REACH, PLATFORM_REACH, magnetShift, STAND_BASE, angleOf, settleAngle, stops, turnValve, valveAt, valveAngle, leverKind, DIAL_STOP, bathAt, footAt, dipPoses, DIP_FLOOR, DIP_HOVER, STRIP_FLOOR, STRIP_STOOD, flaskBox, flaskFluid, flaskLip, flaskMouth, tankFluid,
   docked, nozzleBox, nozzleMounts, nozzleStand, onScale, platformSpot, scaleBox, snapReach, spoutAt, standBase, tankMouth, toolBounds, toolBox, toolStands,
   plumbZ,
 } from './bodies';
@@ -285,87 +285,85 @@ describe('tools in the room', () => {
 describe('valves', () => {
   const Q = Math.PI / 2;
 
-  it("open a plain valve with its bar along the pipe and shut it with the bar square to it, twice a turn", () => {
-    // (it's partly open over `run`, from a little short of upright, VALVE_OPEN, to a little short of square, VALVE_SHUT)
-    const run = Q - VALVE_SHUT - VALVE_OPEN;
-    const at = (f: number) => VALVE_OPEN + (1 - f) * run;
-    for (const [a, v] of [[0, 1], [at(0.5), 0.5], [Q, 0], [2 * Q - at(0.5), 0.5], [2 * Q, 1], [3 * Q, 0], [4 * Q, 1], [-Q, 0], [-at(0.5), 0.5], [at(2 / 3), 2 / 3]])
+  it('open a plain valve evenly over a quarter turn, from its bar square to the pipe to along it, and no further', () => {
+    for (const [a, v] of [[-Q, 0], [-Q / 2, 0.5], [0, 1], [-Q / 3, 2 / 3], [Q, 1], [-2 * Q, 0]])
       expect(valveAt('valve', a), `${a}`).toBeCloseTo(v, 12);
+    expect(stops('valve')).toEqual([-Q, 0]);
   });
 
-  it('open a plain valve all the way while its bar is within a little of along the pipe', () => {
-    expect(VALVE_OPEN).toBeGreaterThan(0);
-    expect(VALVE_OPEN + VALVE_SHUT).toBeLessThan(Q);
-    for (const side of [-1, 1]) {
-      for (const f of [0, 0.5, 1]) expect(valveAt('valve', side * f * VALVE_OPEN), `${side} ${f}`).toBeCloseTo(1, 12);
-      // just past that it's only just short of open, not short by a jump
-      const just = valveAt('valve', side * (VALVE_OPEN + 1e-3));
-      expect(just).toBeLessThan(1);
-      expect(just).toBeGreaterThan(0.99);
-    }
+  it("send a splitter's or multiplexer's all left pointing left, all right pointing right, and half each way between", () => {
+    // a splitter's pointer turns round the bottom, toward its fork, and a multiplexer's round the top, toward its join
+    for (const [a, v] of [[-Q, 0], [-2 * Q, 0.5], [-3 * Q, 1], [-1.5 * Q, 0.25], [-2.5 * Q, 0.75], [0, 0], [-4 * Q, 1]])
+      expect(valveAt('split', a), `split ${a}`).toBeCloseTo(v, 12);
+    for (const [a, v] of [[-Q, 0], [0, 0.5], [Q, 1], [-Q / 2, 0.25], [Q / 2, 0.75], [-2 * Q, 0], [2 * Q, 1]])
+      expect(valveAt('join', a), `join ${a}`).toBeCloseTo(v, 12);
   });
 
-  it('shut a plain valve all the way while its bar is within a little of square to the pipe, and open it evenly from there', () => {
-    expect(VALVE_SHUT).toBeGreaterThan(0);
-    expect(VALVE_SHUT).toBeLessThan(Q / 2);
-    for (const side of [-1, 1]) {
-      for (const f of [0, 0.5, 1]) expect(valveAt('valve', Q + side * f * VALVE_SHUT), `${side} ${f}`).toBeCloseTo(0, 12);
-      // just past that it's only just open, not open by a jump
-      const just = valveAt('valve', Q + side * (VALVE_SHUT + 1e-3));
-      expect(just).toBeGreaterThan(0);
-      expect(just).toBeLessThan(0.01);
-    }
-    // so a bar halfway between along and square is half open, as the two margins are the same
-    expect(valveAt('valve', Q / 2)).toBeCloseTo((Q / 2 - VALVE_SHUT) / (Q - VALVE_SHUT - VALVE_OPEN), 12);
-  });
-
-  it("send a splitter's all left pointing left, half each way up or down, and all right pointing right", () => {
-    for (const [a, v] of [[-Q, 0], [0, 0.5], [Q, 1], [2 * Q, 0.5], [3 * Q, 0], [Q / 2, 0.75], [-Q / 2, 0.25], [2.5 * Q, 0.25], [5 * Q, 1]])
-      for (const kind of ['split', 'join'] as const) expect(valveAt(kind, a), `${kind} ${a}`).toBeCloseTo(v, 12);
-  });
-
-  it('draw any setting at an angle that comes back to it, the plain valve shut a quarter turn clockwise', () => {
+  it('draw any setting at an angle that comes back to it, between its stops', () => {
     for (const kind of ['valve', 'split', 'join', 'dial'] as const)
-      for (const v of [0, 0.1, 0.25, 0.5, 0.8, 1]) expect(valveAt(kind, angleOf(kind, v)), `${kind} ${v}`).toBeCloseTo(v, 12);
-    expect(angleOf('valve', 0)).toBeCloseTo(Q, 12);
+      for (const v of [0, 0.1, 0.25, 0.5, 0.8, 1]) {
+        const a = angleOf(kind, v);
+        expect(valveAt(kind, a), `${kind} ${v}`).toBeCloseTo(v, 12);
+        const [lo, hi] = stops(kind);
+        expect(a).toBeGreaterThanOrEqual(lo);
+        expect(a).toBeLessThanOrEqual(hi);
+      }
+    expect(angleOf('valve', 0)).toBeCloseTo(-Q, 12);
     expect(angleOf('valve', 1)).toBe(0);
-    // a splitter's pointer rests toward its fork, below it, and a multiplexer's toward its join, above
     expect(wrapAngle(angleOf('split', 0))).toBeCloseTo(-Q, 12);
     expect(Math.abs(wrapAngle(angleOf('split', 0.5)))).toBeCloseTo(2 * Q, 12);
-    expect(angleOf('split', 1)).toBeCloseTo(Q, 12);
+    expect(wrapAngle(angleOf('split', 1))).toBeCloseTo(Q, 12);
     expect(angleOf('join', 0)).toBeCloseTo(-Q, 12);
     expect(angleOf('join', 0.5)).toBeCloseTo(0, 12);
     expect(angleOf('join', 1)).toBeCloseTo(Q, 12);
   });
 
   it('keep the angle they were turned to while it still says how they are set, and work it out afresh once it does not', () => {
-    expect(settleAngle('valve', 3 * Q, 0)).toBe(3 * Q);
-    expect(settleAngle('valve', 3 * Q, 1)).toBe(0);
-    expect(settleAngle('valve', undefined, 0.5)).toBeCloseTo(VALVE_OPEN + (Q - VALVE_SHUT - VALVE_OPEN) / 2, 12);
-    // (anywhere it's fully open, likewise)
-    expect(settleAngle('valve', VALVE_OPEN / 2, 1)).toBe(VALVE_OPEN / 2);
-    // (anywhere it's shut, it stays as it was turned)
-    expect(settleAngle('valve', Q - VALVE_SHUT / 2, 0)).toBe(Q - VALVE_SHUT / 2);
+    expect(settleAngle('valve', -Q / 2, 0.5)).toBe(-Q / 2);
+    expect(settleAngle('valve', -Q / 2, 1)).toBe(0);
+    expect(settleAngle('valve', undefined, 0.5)).toBeCloseTo(-Q / 2, 12);
+    // (past a stop, it's worked out afresh, at the stop)
+    expect(settleAngle('valve', Q, 1)).toBe(0);
     // (the heater's tap's valve is a plain one)
     const t = new Tool('heater', 0, undefined, [1]);
-    turnValve(t, 0, 2 * Q);
-    expect(t.valves[0]).toBeCloseTo(1, 12);
-    expect(valveAngle(t, 0)).toBeCloseTo(2 * Q, 12);
+    turnValve(t, 0, -Q / 4);
+    expect(t.valves[0]).toBeCloseTo(0.75, 12);
+    expect(valveAngle(t, 0)).toBeCloseTo(-Q / 4, 12);
     // set some other way (an undo, a load), it's drawn as that is
     t.valves[0] = 0;
-    expect(valveAngle(t, 0)).toBeCloseTo(Q, 12);
+    expect(valveAngle(t, 0)).toBeCloseTo(-Q, 12);
   });
 
-  it('shut a plain valve swept a quarter turn from open, and open it again a quarter turn on', () => {
+  it('shut a plain valve turned a quarter turn anticlockwise from open, and stop it there, and the same back', () => {
     const t = new Tool('heater', 0, undefined, [1]);
-    turnValve(t, 0, Q);
+    turnValve(t, 0, -Q);
     expect(t.valves[0]).toBeCloseTo(0, 12);
-    turnValve(t, 0, Q);
-    expect(t.valves[0]).toBeCloseTo(1, 12);
-    // (halfway back from where it's no longer all open, a little short of upright, to where it shuts, a little short
-    // of square: see VALVE_OPEN and VALVE_SHUT)
-    turnValve(t, 0, -VALVE_OPEN - (Q - VALVE_SHUT - VALVE_OPEN) / 2);
+    // no winding past the stop: the first bit back opens it
+    turnValve(t, 0, -3 * Q);
+    expect(t.valves[0]).toBe(0);
+    turnValve(t, 0, Q / 2);
     expect(t.valves[0]).toBeCloseTo(0.5, 12);
+    turnValve(t, 0, 4 * Q);
+    expect(t.valves[0]).toBe(1);
+    turnValve(t, 0, -Q / 10);
+    expect(t.valves[0]).toBeCloseTo(0.9, 12);
+  });
+
+  it("stop a splitter's pointer at straight left and straight right", () => {
+    const t = new Tool('splitter', 0);
+    t.valves[0] = 0.5;
+    turnValve(t, 0, 4 * Q);
+    expect(t.valves[0]).toBe(0);
+    turnValve(t, 0, -Q);
+    expect(t.valves[0]).toBeCloseTo(0.5, 12);
+    turnValve(t, 0, -4 * Q);
+    expect(t.valves[0]).toBe(1);
+    const m = new Tool('multiplexer', 0);
+    m.valves[0] = 0.5;
+    turnValve(m, 0, 4 * Q);
+    expect(m.valves[0]).toBe(1);
+    turnValve(m, 0, -4 * Q);
+    expect(m.valves[0]).toBe(0);
   });
 
   it('stop a dial at its two ends, and turn it back from one at once', () => {
